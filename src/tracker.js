@@ -49,6 +49,8 @@ export function createTracker(storage, options = {}) {
   function finishPending() {
     const record = state.record;
     try {
+      // Preserve the frozen result before writing the formal record.
+      storage.setTrackingState(state);
       const existing = storage.getRecord(state.id);
       if (existing && (existing.score !== record.score || existing.maxTile !== record.maxTile ||
           existing.endedAt !== record.endedAt || existing.source !== record.source)) {
@@ -67,6 +69,7 @@ export function createTracker(storage, options = {}) {
 
   function finishReviving() {
     try {
+      storage.setTrackingState(state);
       storage.deleteRecord(state.id);
       persist({ ...state, stage: 'active' });
       setStatus('tracking');
@@ -116,8 +119,8 @@ export function createTracker(storage, options = {}) {
         if (snapshot.kind === 'over') {
           setStatus('saved');
         } else {
-          persist({ ...state, stage: 'reviving', fingerprint: snapshot.fingerprint,
-            score: snapshot.score, maxTile: snapshot.maxTile });
+          state = { ...state, stage: 'reviving', fingerprint: snapshot.fingerprint,
+            score: snapshot.score, maxTile: snapshot.maxTile };
           finishReviving();
         }
         return status;
@@ -131,8 +134,8 @@ export function createTracker(storage, options = {}) {
           score: snapshot.score,
           maxTile: snapshot.maxTile
         };
-        persist({ ...state, stage: 'pending', fingerprint: snapshot.fingerprint,
-          score: snapshot.score, maxTile: snapshot.maxTile, record });
+        state = { ...state, stage: 'pending', fingerprint: snapshot.fingerprint,
+          score: snapshot.score, maxTile: snapshot.maxTile, record };
         finishPending();
         return status;
       }
@@ -149,6 +152,10 @@ export function createTracker(storage, options = {}) {
     return status;
   }
 
-  return { observe, retry() { if (state?.stage === 'pending') finishPending(); return status; },
+  return { observe, retry() {
+    if (state?.stage === 'pending') finishPending();
+    if (state?.stage === 'reviving') finishReviving();
+    return status;
+  },
     getStatus() { return status; } };
 }

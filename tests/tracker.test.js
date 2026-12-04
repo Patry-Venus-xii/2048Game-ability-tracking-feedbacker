@@ -105,6 +105,42 @@ test('write failure preserves the frozen result and retry does not duplicate', (
   assert.equal(storage.listRecords()[0].score, 500);
 });
 
+test('first pending-state write failure keeps the original terminal result for retry', () => {
+  const { storage, failOn } = fixture();
+  let clock = 0;
+  const tracker = createTracker(storage, {
+    makeId: () => 'game-frozen',
+    now: () => `2026-12-01T12:00:0${clock++}.000Z`
+  });
+  tracker.observe(snapshot('playing', 'a'));
+  failOn('tracking:current');
+  assert.equal(tracker.observe(snapshot('over', 'end', { score: 500 })), 'save-error');
+  assert.equal(tracker.retry(), 'save-error');
+  assert.equal(tracker.observe(snapshot('over', 'changed', { score: 999 })), 'save-error');
+  assert.equal(storage.listRecords().length, 0);
+  failOn(null);
+  assert.equal(tracker.retry(), 'saved');
+  assert.equal(tracker.retry(), 'saved');
+  assert.deepEqual(storage.listRecords().map(({ id, score, endedAt }) => ({ id, score, endedAt })), [{
+    id: 'game-frozen', score: 500, endedAt: '2026-12-01T12:00:00.000Z'
+  }]);
+});
+
+test('undo-state write failure can be retried without retaining the old record', () => {
+  const { storage, makeTracker, failOn } = fixture();
+  const tracker = makeTracker();
+  tracker.observe(snapshot('playing', 'a'));
+  tracker.observe(snapshot('over', 'end'));
+  failOn('tracking:current');
+  assert.equal(tracker.observe(snapshot('playing', 'undone')), 'save-error');
+  assert.equal(storage.listRecords().length, 1);
+  failOn(null);
+  assert.equal(tracker.retry(), 'tracking');
+  assert.equal(storage.listRecords().length, 0);
+  assert.equal(tracker.observe(snapshot('over', 'later', { score: 600 })), 'saved');
+  assert.equal(storage.listRecords()[0].score, 600);
+});
+
 test('record write followed by state write failure recovers from the ID', () => {
   const { storage, makeTracker, failOn, values } = fixture();
   const tracker = makeTracker();

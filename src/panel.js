@@ -64,8 +64,8 @@ export function createPanel(storage, onRetry) {
                 <button type="button" data-range="all" aria-pressed="false">全部</button>
               </div>
             </div>
-            <p class="chart-note">横轴为有效对局序号；满 10 局后显示移动平均。</p>
-            <div class="legend"><span><i class="legend-score"></i>单局分数</span><span><i class="legend-average"></i>最近 10 局平均</span></div>
+            <p class="chart-note">横轴为有效对局序号；参考线显示全局和近 100 局平均分。</p>
+            <div class="legend"><span><i class="legend-score"></i>单局分数</span><span class="legend-global"><i class="legend-global-average"></i><span class="legend-label"></span></span><span class="legend-recent"><i class="legend-recent-average"></i><span class="legend-label"></span></span></div>
             <div class="trend-chart chart"></div><p class="point-detail" role="status"></p>
           </section>
           <section aria-labelledby="distribution-heading">
@@ -120,22 +120,36 @@ export function createPanel(storage, onRetry) {
       ['累计得分', integer.format(statistics.totalScore)],
       ['历史最高分', metric(statistics.bestScore)],
       ['历史最高数字', metric(statistics.maxTile)],
-      ['平均分', metric(statistics.average, decimal)],
+      ['全局平均分 / 近 100 局平均分',
+        `${metric(statistics.average, decimal)} / ${metric(statistics.recent100Average, decimal)}`, 'metric-average'],
       ['中位数', metric(statistics.median, decimal)],
       ['达到至少 2048', metric(statistics.rate2048, percent)],
       ['达到至少 4096', metric(statistics.rate4096, percent)]
     ];
     const list = find('.metrics');
     list.replaceChildren();
-    for (const [label, value] of definitions) {
+    for (const [label, value, extraClass] of definitions) {
       const item = document.createElement('div');
-      item.className = 'metric';
+      item.className = extraClass ? `metric ${extraClass}` : 'metric';
       const name = document.createElement('span');
       name.textContent = label;
       const number = document.createElement('strong');
       number.textContent = value;
       item.append(name, number);
       list.append(item);
+    }
+  }
+
+  function renderLegend() {
+    const global = find('.legend-global');
+    const recent = find('.legend-recent');
+    const same = statistics.average !== null && statistics.average === statistics.recent100Average;
+    global.querySelector('.legend-label').textContent = same
+      ? `全局平均分 / 近 100 局平均分相同：${metric(statistics.average, decimal)}`
+      : `全局平均分：${metric(statistics.average, decimal)}`;
+    recent.hidden = same;
+    if (!same) {
+      recent.querySelector('.legend-label').textContent = `近 100 局平均分：${metric(statistics.recent100Average, decimal)}`;
     }
   }
 
@@ -196,8 +210,10 @@ export function createPanel(storage, onRetry) {
   function render() {
     if (!opened) return;
     renderMetrics();
+    renderLegend();
     const points = showAll ? statistics.trend : statistics.trend.slice(-100);
-    renderTrendChart(find('.trend-chart'), points, (point) => {
+    find('.point-detail').textContent = '';
+    renderTrendChart(find('.trend-chart'), points, statistics, (point) => {
       find('.point-detail').textContent = `第 ${point.index} 局 · ${dateTime(point.endedAt)} · ${integer.format(point.score)} 分 · 最大数字 ${integer.format(point.maxTile)}`;
     });
     renderDistributionChart(find('.distribution-chart'), statistics.distribution);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         2048 游戏能力追踪反馈器
 // @namespace    https://play2048.co/
-// @version      0.1.0
+// @version      0.2.0
 // @description  自动记录正常结束的 2048 对局并在本地展示统计
 // @match        https://play2048.co/
 // @run-at       document-end
@@ -172,6 +172,7 @@
     function finishPending() {
       const record = state.record;
       try {
+        storage.setTrackingState(state);
         const existing = storage.getRecord(state.id);
         if (existing && (existing.score !== record.score || existing.maxTile !== record.maxTile || existing.endedAt !== record.endedAt || existing.source !== record.source)) {
           throw new Error("已有相同 ID 的不同战绩");
@@ -188,6 +189,7 @@
     }
     function finishReviving() {
       try {
+        storage.setTrackingState(state);
         storage.deleteRecord(state.id);
         persist({ ...state, stage: "active" });
         setStatus("tracking");
@@ -232,13 +234,13 @@
           if (snapshot.kind === "over") {
             setStatus("saved");
           } else {
-            persist({
+            state = {
               ...state,
               stage: "reviving",
               fingerprint: snapshot.fingerprint,
               score: snapshot.score,
               maxTile: snapshot.maxTile
-            });
+            };
             finishReviving();
           }
           return status;
@@ -251,14 +253,14 @@
             score: snapshot.score,
             maxTile: snapshot.maxTile
           };
-          persist({
+          state = {
             ...state,
             stage: "pending",
             fingerprint: snapshot.fingerprint,
             score: snapshot.score,
             maxTile: snapshot.maxTile,
             record
-          });
+          };
           finishPending();
           return status;
         }
@@ -280,6 +282,7 @@
       observe,
       retry() {
         if (state?.stage === "pending") finishPending();
+        if (state?.stage === "reviving") finishReviving();
         return status;
       },
       getStatus() {
@@ -289,7 +292,7 @@
   }
 
   // src/styles.css
-  var styles_default = ':host { display: block; align-self: center; width: min(100%, 492px); padding: 0 12px; margin: 8px 0 0; font-family: Manrope, system-ui, sans-serif; color: #29231d; user-select: text; }\n* { box-sizing: border-box; }\nbutton, input { font: inherit; }\nbutton { cursor: pointer; border: 1px solid #b9aa97; border-radius: 8px; background: #fffdfa; color: #29231d; padding: 8px 12px; font-size: 14px; line-height: 20px; }\nbutton:hover, .import-label:hover { background: #efe8dc; }\nbutton:active, .import-label:active { transform: scale(.98); }\nbutton:focus-visible, input:focus-visible, svg:focus-visible, .import-label:focus-within { outline: 3px solid #346e86; outline-offset: 2px; }\nbutton:disabled { opacity: .45; cursor: default; }\nbutton:disabled:hover { background: #fffdfa; }\n[hidden] { display: none !important; }\n.entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; font-size: 14px; line-height: 20px; }\n.open-button { border-color: #716353; background: #635548; color: #fff; font-weight: 600; }\n.open-button:hover { background: #4b4036; }\n.entry-status { color: #61574d; }\n.toast { flex-basis: 100%; color: #245d46; }\n.overlay { position: fixed; inset: 0; z-index: 99999; display: flex; justify-content: flex-end; }\n.backdrop { position: absolute; inset: 0; background: rgb(20 17 14 / 48%); }\n.sheet { position: relative; width: min(880px, 100vw); height: 100dvh; overflow: auto; overscroll-behavior: contain; background: #faf8f4; box-shadow: -8px 0 32px rgb(24 19 13 / 18%); }\n.panel-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 24px 32px; background: #fffdfa; border-bottom: 1px solid #ddd2c3; }\n.eyebrow { margin: 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .08em; color: #6c6256; }\nh2 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; text-wrap: balance; }\nh3 { margin: 0 0 16px; font-size: 18px; line-height: 28px; font-weight: 700; text-wrap: balance; }\np { text-wrap: pretty; }\n.panel-status { margin: 8px 0 0; color: #61574d; font-size: 14px; line-height: 20px; }\n.panel-status button { padding: 4px 8px; }\n.content { display: grid; gap: 24px; padding: 24px 32px 48px; }\nsection { padding: 24px; border: 1px solid #e1d8cd; border-radius: 12px; background: #fffdfa; }\n.message { margin: 0; padding: 12px 16px; border-radius: 8px; background: #e9f2ed; color: #245d46; font-size: 14px; line-height: 20px; }\n.message.error { background: #f8e9e5; color: #8c3f2e; }\n.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }\n.metric { min-width: 0; padding: 16px; border-radius: 8px; background: #f2eee8; }\n.metric span { display: block; color: #645a4f; font-size: 12px; line-height: 16px; }\n.metric strong { display: block; margin-top: 8px; overflow-wrap: anywhere; font-size: 20px; line-height: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.scope-note, .chart-note { margin: 12px 0 0; color: #645a4f; font-size: 14px; line-height: 20px; }\n.section-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }\n.section-heading h3 { margin-bottom: 0; }\n.segmented { display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: #f2eee8; }\n.segmented button { border: 0; background: transparent; }\n.segmented button[aria-pressed="true"] { background: #fffdfa; box-shadow: 0 1px 3px rgb(24 19 13 / 12%); }\n.legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 4px; color: #645a4f; font-size: 12px; line-height: 16px; }\n.legend span { display: flex; align-items: center; gap: 8px; }\n.legend i { display: inline-block; width: 24px; height: 3px; }\n.legend-score { background: #346e86; }\n.legend-average { background: #bb7245; }\n.chart { width: 100%; min-height: 80px; color: #645a4f; font-size: 14px; line-height: 20px; }\n.chart svg { display: block; width: 100%; height: auto; overflow: visible; }\n.grid-line { stroke: #ded6cb; stroke-width: 1; }\n.axis-label, .bar-label, .bar-count { fill: #645a4f; font: 12px Manrope, system-ui, sans-serif; }\n.score-line { fill: none; stroke: #346e86; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }\n.average-line { fill: none; stroke: #bb7245; stroke-width: 2.5; stroke-dasharray: 6 5; stroke-linecap: round; }\n.score-dot { fill: #346e86; stroke: #fffdfa; stroke-width: 2; cursor: pointer; }\n.distribution-bar { fill: #346e86; }\n.point-detail { min-height: 20px; margin: 8px 0 0; color: #50483f; font-size: 14px; line-height: 20px; }\n.table-wrap { overflow-x: auto; }\ntable { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }\nth { color: #645a4f; font-weight: 600; text-align: left; }\ntd, th { padding: 12px 8px; border-bottom: 1px solid #e7dfd5; }\ntd:nth-child(2), td:nth-child(3) { font-variant-numeric: tabular-nums; }\n.delete-prompt { display: block; margin-bottom: 8px; }\ntd button { margin: 2px 4px 2px 0; padding: 4px 8px; }\n.empty-history { margin: 0; padding: 24px; border-radius: 8px; background: #f2eee8; color: #645a4f; }\n.pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; font-size: 14px; }\n.backup-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }\n.import-label { display: inline-flex; align-items: center; position: relative; cursor: pointer; border: 1px solid #b9aa97; border-radius: 8px; background: #fffdfa; padding: 8px 12px; font-size: 14px; line-height: 20px; }\n.import-label input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }\n@media (max-width: 600px) {\n  .panel-header { padding: 16px; }\n  .content { padding: 16px 16px 32px; gap: 16px; }\n  section { padding: 16px; }\n  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .metric { padding: 12px; }\n  .metric strong { font-size: 18px; line-height: 28px; }\n  thead { display: none; }\n  tr { display: grid; padding: 12px 0; border-bottom: 1px solid #e7dfd5; }\n  td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; text-align: right; }\n  td::before { content: attr(data-label); color: #645a4f; text-align: left; }\n  td:last-child { flex-wrap: wrap; }\n  .pagination { gap: 8px; }\n}\n';
+  var styles_default = ':host { display: block; align-self: center; width: min(100%, 492px); padding: 0 12px; margin: 8px 0 0; font-family: Manrope, system-ui, sans-serif; color: #29231d; user-select: text; }\n* { box-sizing: border-box; }\nbutton, input { font: inherit; }\nbutton { cursor: pointer; border: 1px solid #b9aa97; border-radius: 8px; background: #fffdfa; color: #29231d; padding: 8px 12px; font-size: 14px; line-height: 20px; }\nbutton:hover, .import-label:hover { background: #efe8dc; }\nbutton:active, .import-label:active { transform: scale(.98); }\nbutton:focus-visible, input:focus-visible, svg:focus-visible, .import-label:focus-within { outline: 3px solid #346e86; outline-offset: 2px; }\nbutton:disabled { opacity: .45; cursor: default; }\nbutton:disabled:hover { background: #fffdfa; }\n[hidden] { display: none !important; }\n.entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; font-size: 14px; line-height: 20px; }\n.open-button { border-color: #716353; background: #635548; color: #fff; font-weight: 600; }\n.open-button:hover { background: #4b4036; }\n.entry-status { color: #61574d; }\n.toast { flex-basis: 100%; color: #245d46; }\n.overlay { position: fixed; inset: 0; z-index: 99999; display: flex; justify-content: flex-end; }\n.backdrop { position: absolute; inset: 0; background: rgb(20 17 14 / 48%); }\n.sheet { position: relative; width: min(880px, 100vw); height: 100dvh; overflow: auto; overscroll-behavior: contain; background: #faf8f4; box-shadow: -8px 0 32px rgb(24 19 13 / 18%); }\n.panel-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 24px 32px; background: #fffdfa; border-bottom: 1px solid #ddd2c3; }\n.eyebrow { margin: 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .08em; color: #6c6256; }\nh2 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; text-wrap: balance; }\nh3 { margin: 0 0 16px; font-size: 18px; line-height: 28px; font-weight: 700; text-wrap: balance; }\np { text-wrap: pretty; }\n.panel-status { margin: 8px 0 0; color: #61574d; font-size: 14px; line-height: 20px; }\n.panel-status button { padding: 4px 8px; }\n.content { display: grid; gap: 24px; padding: 24px 32px 48px; }\nsection { padding: 24px; border: 1px solid #e1d8cd; border-radius: 12px; background: #fffdfa; }\n.message { margin: 0; padding: 12px 16px; border-radius: 8px; background: #e9f2ed; color: #245d46; font-size: 14px; line-height: 20px; }\n.message.error { background: #f8e9e5; color: #8c3f2e; }\n.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }\n.metric { min-width: 0; padding: 16px; border-radius: 8px; background: #f2eee8; }\n.metric-average { grid-column: span 2; }\n.metric span { display: block; color: #645a4f; font-size: 12px; line-height: 16px; }\n.metric strong { display: block; margin-top: 8px; overflow-wrap: anywhere; font-size: 20px; line-height: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.scope-note, .chart-note { margin: 12px 0 0; color: #645a4f; font-size: 14px; line-height: 20px; }\n.section-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }\n.section-heading h3 { margin-bottom: 0; }\n.segmented { display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: #f2eee8; }\n.segmented button { border: 0; background: transparent; }\n.segmented button[aria-pressed="true"] { background: #fffdfa; box-shadow: 0 1px 3px rgb(24 19 13 / 12%); }\n.legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 4px; color: #645a4f; font-size: 12px; line-height: 16px; }\n.legend span { display: flex; align-items: center; gap: 8px; }\n.legend i { display: inline-block; flex: none; width: 24px; height: 0; }\n.legend-score { border-top: 3px solid #346e86; }\n.legend-global-average { border-top: 3px dashed #bb7245; }\n.legend-recent-average { border-top: 3px dotted #8063a1; }\n.chart { width: 100%; min-height: 80px; color: #645a4f; font-size: 14px; line-height: 20px; }\n.chart svg { display: block; width: 100%; height: auto; overflow: visible; }\n.grid-line { stroke: #ded6cb; stroke-width: 1; }\n.axis-label, .bar-label, .bar-count { fill: #645a4f; font: 12px Manrope, system-ui, sans-serif; }\n.score-line { fill: none; stroke: #346e86; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }\n.global-average-line, .shared-average-line { stroke: #bb7245; stroke-width: 2.5; stroke-dasharray: 6 5; }\n.recent-average-line { stroke: #8063a1; stroke-width: 2.5; stroke-dasharray: 2 5; }\n.global-average-label { fill: #8c4e2b; font: 12px Manrope, system-ui, sans-serif; }\n.recent-average-label { fill: #624781; font: 12px Manrope, system-ui, sans-serif; }\n.score-dot { fill: #346e86; stroke: #fffdfa; stroke-width: 2; cursor: pointer; }\n.distribution-bar { fill: #346e86; }\n.point-detail { min-height: 20px; margin: 8px 0 0; color: #50483f; font-size: 14px; line-height: 20px; }\n.table-wrap { overflow-x: auto; }\ntable { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }\nth { color: #645a4f; font-weight: 600; text-align: left; }\ntd, th { padding: 12px 8px; border-bottom: 1px solid #e7dfd5; }\ntd:nth-child(2), td:nth-child(3) { font-variant-numeric: tabular-nums; }\n.delete-prompt { display: block; margin-bottom: 8px; }\ntd button { margin: 2px 4px 2px 0; padding: 4px 8px; }\n.empty-history { margin: 0; padding: 24px; border-radius: 8px; background: #f2eee8; color: #645a4f; }\n.pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; font-size: 14px; }\n.backup-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }\n.import-label { display: inline-flex; align-items: center; position: relative; cursor: pointer; border: 1px solid #b9aa97; border-radius: 8px; background: #fffdfa; padding: 8px 12px; font-size: 14px; line-height: 20px; }\n.import-label input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }\n@media (max-width: 600px) {\n  .panel-header { padding: 16px; }\n  .content { padding: 16px 16px 32px; gap: 16px; }\n  section { padding: 16px; }\n  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .metric { padding: 12px; }\n  .metric strong { font-size: 18px; line-height: 28px; }\n  thead { display: none; }\n  tr { display: grid; padding: 12px 0; border-bottom: 1px solid #e7dfd5; }\n  td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; text-align: right; }\n  td::before { content: attr(data-label); color: #645a4f; text-align: left; }\n  td:last-child { flex-wrap: wrap; }\n  .pagination { gap: 8px; }\n}\n';
 
   // src/statistics.js
   function byEndTime(a, b) {
@@ -301,23 +304,19 @@
     const ordered = [...records].sort(byEndTime);
     const count = ordered.length;
     const totalScore = ordered.reduce((sum, record) => sum + record.score, 0);
+    const recentRecords = ordered.slice(-100);
+    const recentScore = recentRecords.reduce((sum, record) => sum + record.score, 0);
     const scores = ordered.map((record) => record.score).sort((a, b) => a - b);
     const maxTile = count ? Math.max(...ordered.map((record) => record.maxTile)) : null;
     const bestScore = count ? scores[count - 1] : null;
     const median = count ? count % 2 === 1 ? scores[(count - 1) / 2] : (scores[count / 2 - 1] + scores[count / 2]) / 2 : null;
-    let runningTen = 0;
-    const trend = ordered.map((record, offset) => {
-      runningTen += record.score;
-      if (offset >= 10) runningTen -= ordered[offset - 10].score;
-      return {
-        id: record.id,
-        index: offset + 1,
-        endedAt: record.endedAt,
-        score: record.score,
-        maxTile: record.maxTile,
-        movingAverage: offset >= 9 ? runningTen / 10 : null
-      };
-    });
+    const trend = ordered.map((record, offset) => ({
+      id: record.id,
+      index: offset + 1,
+      endedAt: record.endedAt,
+      score: record.score,
+      maxTile: record.maxTile
+    }));
     const groups = /* @__PURE__ */ new Map();
     for (const record of ordered) {
       groups.set(record.maxTile, (groups.get(record.maxTile) ?? 0) + 1);
@@ -328,6 +327,7 @@
       bestScore,
       maxTile,
       average: count ? totalScore / count : null,
+      recent100Average: count ? recentScore / recentRecords.length : null,
       median,
       rate2048: count ? ordered.filter((record) => record.maxTile >= 2048).length / count : null,
       rate4096: count ? ordered.filter((record) => record.maxTile >= 4096).length / count : null,
@@ -339,6 +339,7 @@
 
   // src/charts.js
   var SVG_NS = "http://www.w3.org/2000/svg";
+  var decimal = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   function svgElement(name, attributes = {}) {
     const element = document.createElementNS(SVG_NS, name);
     for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
@@ -347,7 +348,7 @@
   function coordinate(value, min, max, start, end) {
     return start + (value - min) / (max - min) * (end - start);
   }
-  function renderTrendChart(container, points, onSelect) {
+  function renderTrendChart(container, points, { average, recent100Average }, onSelect) {
     container.replaceChildren();
     if (!points.length) {
       container.textContent = "暂无成绩变化数据。";
@@ -359,12 +360,14 @@
     const right = 20;
     const top = 18;
     const bottom = 35;
-    const scores = points.map((point) => point.score);
-    const scoreMin = Math.min(...scores);
-    const scoreMax = Math.max(...scores);
-    const padding = Math.max(1, scoreMax * 0.1);
-    const min = scoreMin === scoreMax ? Math.max(0, scoreMin - padding) : 0;
-    const max = scoreMin === scoreMax ? scoreMax + padding : Math.max(1, scoreMax);
+    const values = points.map((point) => point.score);
+    if (average !== null) values.push(average);
+    if (recent100Average !== null) values.push(recent100Average);
+    const valueMin = Math.min(...values);
+    const valueMax = Math.max(...values);
+    const padding = Math.max(1, (valueMax - valueMin || Math.abs(valueMax)) * 0.1);
+    const min = valueMin < 0 ? valueMin - padding : Math.max(0, valueMin - padding);
+    const max = valueMax + padding;
     const firstIndex = points[0].index;
     const lastIndex = points[points.length - 1].index;
     const x = (point) => firstIndex === lastIndex ? (left + width - right) / 2 : coordinate(point.index, firstIndex, lastIndex, left, width - right);
@@ -381,19 +384,57 @@
       text.textContent = String(label);
       chart.append(line, text);
     }
+    const sharedAverage = average !== null && average === recent100Average;
+    const references = sharedAverage ? [{
+      value: average,
+      lineClass: "shared-average-line",
+      labelClass: "global-average-label",
+      label: `全局 / 近 100 局均值 ${decimal.format(average)}`,
+      anchor: "start",
+      labelX: left + 6
+    }] : [
+      {
+        value: average,
+        lineClass: "global-average-line",
+        labelClass: "global-average-label",
+        label: average === null ? "" : `全局均值 ${decimal.format(average)}`,
+        anchor: "start",
+        labelX: left + 6
+      },
+      {
+        value: recent100Average,
+        lineClass: "recent-average-line",
+        labelClass: "recent-average-label",
+        label: recent100Average === null ? "" : `近 100 局均值 ${decimal.format(recent100Average)}`,
+        anchor: "end",
+        labelX: width - right - 6
+      }
+    ];
+    for (const reference of references) {
+      if (reference.value === null) continue;
+      const lineY = y(reference.value);
+      const line = svgElement("line", {
+        x1: left,
+        y1: lineY,
+        x2: width - right,
+        y2: lineY,
+        class: reference.lineClass
+      });
+      const label = svgElement("text", {
+        x: reference.labelX,
+        y: lineY + (reference.lineClass === "recent-average-line" && lineY <= height - bottom - 16 ? 14 : -6),
+        "text-anchor": reference.anchor,
+        class: reference.labelClass
+      });
+      label.textContent = reference.label;
+      chart.append(line, label);
+    }
     if (points.length > 1) {
       const scorePath = svgElement("path", {
         d: points.map((point, index) => `${index ? "L" : "M"} ${x(point)} ${y(point.score)}`).join(" "),
         class: "score-line"
       });
       chart.append(scorePath);
-    }
-    const averagePoints = points.filter((point) => point.movingAverage !== null);
-    if (averagePoints.length > 1) {
-      chart.append(svgElement("path", {
-        d: averagePoints.map((point, index) => `${index ? "L" : "M"} ${x(point)} ${y(point.movingAverage)}`).join(" "),
-        class: "average-line"
-      }));
     }
     let selected = points.length - 1;
     const dots = points.map((point, index) => {
@@ -481,7 +522,7 @@
   // src/panel.js
   var PAGE_SIZE = 20;
   var integer = new Intl.NumberFormat("zh-CN");
-  var decimal = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  var decimal2 = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   var percent = new Intl.NumberFormat("zh-CN", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
   function dateTime(value) {
     return new Date(value).toLocaleString(void 0, { dateStyle: "medium", timeStyle: "short" });
@@ -536,8 +577,8 @@
                 <button type="button" data-range="all" aria-pressed="false">全部</button>
               </div>
             </div>
-            <p class="chart-note">横轴为有效对局序号；满 10 局后显示移动平均。</p>
-            <div class="legend"><span><i class="legend-score"></i>单局分数</span><span><i class="legend-average"></i>最近 10 局平均</span></div>
+            <p class="chart-note">横轴为有效对局序号；参考线显示全局和近 100 局平均分。</p>
+            <div class="legend"><span><i class="legend-score"></i>单局分数</span><span class="legend-global"><i class="legend-global-average"></i><span class="legend-label"></span></span><span class="legend-recent"><i class="legend-recent-average"></i><span class="legend-label"></span></span></div>
             <div class="trend-chart chart"></div><p class="point-detail" role="status"></p>
           </section>
           <section aria-labelledby="distribution-heading">
@@ -590,22 +631,36 @@
         ["累计得分", integer.format(statistics.totalScore)],
         ["历史最高分", metric(statistics.bestScore)],
         ["历史最高数字", metric(statistics.maxTile)],
-        ["平均分", metric(statistics.average, decimal)],
-        ["中位数", metric(statistics.median, decimal)],
+        [
+          "全局平均分 / 近 100 局平均分",
+          `${metric(statistics.average, decimal2)} / ${metric(statistics.recent100Average, decimal2)}`,
+          "metric-average"
+        ],
+        ["中位数", metric(statistics.median, decimal2)],
         ["达到至少 2048", metric(statistics.rate2048, percent)],
         ["达到至少 4096", metric(statistics.rate4096, percent)]
       ];
       const list = find(".metrics");
       list.replaceChildren();
-      for (const [label, value] of definitions) {
+      for (const [label, value, extraClass] of definitions) {
         const item = document.createElement("div");
-        item.className = "metric";
+        item.className = extraClass ? `metric ${extraClass}` : "metric";
         const name = document.createElement("span");
         name.textContent = label;
         const number = document.createElement("strong");
         number.textContent = value;
         item.append(name, number);
         list.append(item);
+      }
+    }
+    function renderLegend() {
+      const global = find(".legend-global");
+      const recent = find(".legend-recent");
+      const same = statistics.average !== null && statistics.average === statistics.recent100Average;
+      global.querySelector(".legend-label").textContent = same ? `全局平均分 / 近 100 局平均分相同：${metric(statistics.average, decimal2)}` : `全局平均分：${metric(statistics.average, decimal2)}`;
+      recent.hidden = same;
+      if (!same) {
+        recent.querySelector(".legend-label").textContent = `近 100 局平均分：${metric(statistics.recent100Average, decimal2)}`;
       }
     }
     function renderHistory() {
@@ -672,8 +727,10 @@
     function render() {
       if (!opened) return;
       renderMetrics();
+      renderLegend();
       const points = showAll ? statistics.trend : statistics.trend.slice(-100);
-      renderTrendChart(find(".trend-chart"), points, (point) => {
+      find(".point-detail").textContent = "";
+      renderTrendChart(find(".trend-chart"), points, statistics, (point) => {
         find(".point-detail").textContent = `第 ${point.index} 局 · ${dateTime(point.endedAt)} · ${integer.format(point.score)} 分 · 最大数字 ${integer.format(point.maxTile)}`;
       });
       renderDistributionChart(find(".distribution-chart"), statistics.distribution);

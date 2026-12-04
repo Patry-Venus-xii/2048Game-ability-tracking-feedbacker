@@ -1,4 +1,5 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const decimal = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 function svgElement(name, attributes = {}) {
   const element = document.createElementNS(SVG_NS, name);
@@ -10,7 +11,7 @@ function coordinate(value, min, max, start, end) {
   return start + ((value - min) / (max - min)) * (end - start);
 }
 
-export function renderTrendChart(container, points, onSelect) {
+export function renderTrendChart(container, points, { average, recent100Average }, onSelect) {
   container.replaceChildren();
   if (!points.length) {
     container.textContent = '暂无成绩变化数据。';
@@ -23,12 +24,14 @@ export function renderTrendChart(container, points, onSelect) {
   const right = 20;
   const top = 18;
   const bottom = 35;
-  const scores = points.map((point) => point.score);
-  const scoreMin = Math.min(...scores);
-  const scoreMax = Math.max(...scores);
-  const padding = Math.max(1, scoreMax * 0.1);
-  const min = scoreMin === scoreMax ? Math.max(0, scoreMin - padding) : 0;
-  const max = scoreMin === scoreMax ? scoreMax + padding : Math.max(1, scoreMax);
+  const values = points.map((point) => point.score);
+  if (average !== null) values.push(average);
+  if (recent100Average !== null) values.push(recent100Average);
+  const valueMin = Math.min(...values);
+  const valueMax = Math.max(...values);
+  const padding = Math.max(1, (valueMax - valueMin || Math.abs(valueMax)) * 0.1);
+  const min = valueMin < 0 ? valueMin - padding : Math.max(0, valueMin - padding);
+  const max = valueMax + padding;
   const firstIndex = points[0].index;
   const lastIndex = points[points.length - 1].index;
   const x = (point) => firstIndex === lastIndex ? (left + width - right) / 2 :
@@ -44,20 +47,35 @@ export function renderTrendChart(container, points, onSelect) {
     chart.append(line, text);
   }
 
+  const sharedAverage = average !== null && average === recent100Average;
+  const references = sharedAverage
+    ? [{ value: average, lineClass: 'shared-average-line', labelClass: 'global-average-label',
+      label: `全局 / 近 100 局均值 ${decimal.format(average)}`, anchor: 'start', labelX: left + 6 }]
+    : [
+      { value: average, lineClass: 'global-average-line', labelClass: 'global-average-label',
+        label: average === null ? '' : `全局均值 ${decimal.format(average)}`, anchor: 'start', labelX: left + 6 },
+      { value: recent100Average, lineClass: 'recent-average-line', labelClass: 'recent-average-label',
+        label: recent100Average === null ? '' : `近 100 局均值 ${decimal.format(recent100Average)}`,
+        anchor: 'end', labelX: width - right - 6 }
+    ];
+  for (const reference of references) {
+    if (reference.value === null) continue;
+    const lineY = y(reference.value);
+    const line = svgElement('line', { x1: left, y1: lineY, x2: width - right, y2: lineY,
+      class: reference.lineClass });
+    const label = svgElement('text', { x: reference.labelX,
+      y: lineY + (reference.lineClass === 'recent-average-line' && lineY <= height - bottom - 16 ? 14 : -6),
+      'text-anchor': reference.anchor, class: reference.labelClass });
+    label.textContent = reference.label;
+    chart.append(line, label);
+  }
+
   if (points.length > 1) {
     const scorePath = svgElement('path', {
       d: points.map((point, index) => `${index ? 'L' : 'M'} ${x(point)} ${y(point.score)}`).join(' '),
       class: 'score-line'
     });
     chart.append(scorePath);
-  }
-
-  const averagePoints = points.filter((point) => point.movingAverage !== null);
-  if (averagePoints.length > 1) {
-    chart.append(svgElement('path', {
-      d: averagePoints.map((point, index) => `${index ? 'L' : 'M'} ${x(point)} ${y(point.movingAverage)}`).join(' '),
-      class: 'average-line'
-    }));
   }
 
   let selected = points.length - 1;

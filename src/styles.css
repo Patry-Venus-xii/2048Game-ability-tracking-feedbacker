@@ -29,6 +29,7 @@ section { padding: 24px; border: 1px solid #e1d8cd; border-radius: 12px; backgro
 .message.error { background: #f8e9e5; color: #8c3f2e; }
 .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .metric { min-width: 0; padding: 16px; border-radius: 8px; background: #f2eee8; }
+.metric-average { grid-column: span 2; }
 .metric span { display: block; color: #645a4f; font-size: 12px; line-height: 16px; }
 .metric strong { display: block; margin-top: 8px; overflow-wrap: anywhere; font-size: 20px; line-height: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .scope-note, .chart-note { margin: 12px 0 0; color: #645a4f; font-size: 14px; line-height: 20px; }
@@ -39,15 +40,19 @@ section { padding: 24px; border: 1px solid #e1d8cd; border-radius: 12px; backgro
 .segmented button[aria-pressed="true"] { background: #fffdfa; box-shadow: 0 1px 3px rgb(24 19 13 / 12%); }
 .legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 4px; color: #645a4f; font-size: 12px; line-height: 16px; }
 .legend span { display: flex; align-items: center; gap: 8px; }
-.legend i { display: inline-block; width: 24px; height: 3px; }
-.legend-score { background: #346e86; }
-.legend-average { background: #bb7245; }
+.legend i { display: inline-block; flex: none; width: 24px; height: 0; }
+.legend-score { border-top: 3px solid #346e86; }
+.legend-global-average { border-top: 3px dashed #bb7245; }
+.legend-recent-average { border-top: 3px dotted #8063a1; }
 .chart { width: 100%; min-height: 80px; color: #645a4f; font-size: 14px; line-height: 20px; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .grid-line { stroke: #ded6cb; stroke-width: 1; }
 .axis-label, .bar-label, .bar-count { fill: #645a4f; font: 12px Manrope, system-ui, sans-serif; }
 .score-line { fill: none; stroke: #346e86; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-.average-line { fill: none; stroke: #bb7245; stroke-width: 2.5; stroke-dasharray: 6 5; stroke-linecap: round; }
+.global-average-line, .shared-average-line { stroke: #bb7245; stroke-width: 2.5; stroke-dasharray: 6 5; }
+.recent-average-line { stroke: #8063a1; stroke-width: 2.5; stroke-dasharray: 2 5; }
+.global-average-label { fill: #8c4e2b; font: 12px Manrope, system-ui, sans-serif; }
+.recent-average-label { fill: #624781; font: 12px Manrope, system-ui, sans-serif; }
 .score-dot { fill: #346e86; stroke: #fffdfa; stroke-width: 2; cursor: pointer; }
 .distribution-bar { fill: #346e86; }
 .point-detail { min-height: 20px; margin: 8px 0 0; color: #50483f; font-size: 14px; line-height: 20px; }
