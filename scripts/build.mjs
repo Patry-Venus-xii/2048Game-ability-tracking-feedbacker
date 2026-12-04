@@ -1,0 +1,33 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { build } from 'esbuild';
+
+const header = `// ==UserScript==
+// @name         2048 游戏能力追踪反馈器
+// @namespace    https://play2048.co/
+// @version      0.1.0
+// @description  自动记录正常结束的 2048 对局并在本地展示统计
+// @match        https://play2048.co/
+// @run-at       document-end
+// @sandbox      raw
+// @noframes
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_deleteValue
+// @grant        GM_listValues
+// ==/UserScript==
+`;
+
+const result = await build({
+  entryPoints: ['src/main.js'],
+  bundle: true,
+  format: 'iife',
+  platform: 'browser',
+  target: 'chrome120',
+  loader: { '.css': 'text' },
+  charset: 'utf8',
+  write: false,
+  legalComments: 'none'
+});
+
+await mkdir('dist', { recursive: true });
+await writeFile('dist/2048-tracker.user.js', `${header}\n${result.outputFiles[0].text}`);
