@@ -100,6 +100,26 @@ export function createPanel(storage, onRetry) {
   let pendingDelete = null;
   let statistics = calculateStatistics([]);
   let toastTimer = null;
+  let averageNumber = null;
+  const averageSizeObserver = new ResizeObserver(fitAverageNumber);
+
+  function fitAverageNumber() {
+    if (!averageNumber || averageNumber.clientWidth === 0) return;
+    averageNumber.style.fontSize = '';
+    if (averageNumber.scrollWidth <= averageNumber.clientWidth) return;
+
+    let fittingSize = 1;
+    let oversizedSize = parseFloat(getComputedStyle(averageNumber).fontSize);
+    for (let step = 0; step < 10; step++) {
+      const candidate = (fittingSize + oversizedSize) / 2;
+      averageNumber.style.fontSize = `${candidate}px`;
+      if (averageNumber.scrollWidth <= averageNumber.clientWidth) fittingSize = candidate;
+      else oversizedSize = candidate;
+    }
+    averageNumber.style.fontSize = `${fittingSize}px`;
+  }
+
+  void document.fonts?.ready.then(fitAverageNumber);
 
   function announce(text, isError = false) {
     message.hidden = !text;
@@ -127,6 +147,8 @@ export function createPanel(storage, onRetry) {
       ['达到至少 4096', metric(statistics.rate4096, percent)]
     ];
     const list = find('.metrics');
+    averageSizeObserver.disconnect();
+    averageNumber = null;
     list.replaceChildren();
     for (const [label, value, extraClass] of definitions) {
       const item = document.createElement('div');
@@ -137,7 +159,12 @@ export function createPanel(storage, onRetry) {
       number.textContent = value;
       item.append(name, number);
       list.append(item);
+      if (extraClass === 'metric-average') {
+        averageNumber = number;
+        averageSizeObserver.observe(item);
+      }
     }
+    fitAverageNumber();
   }
 
   function renderLegend() {
@@ -251,6 +278,7 @@ export function createPanel(storage, onRetry) {
     if (!opened) return;
     opened = false;
     overlay.hidden = true;
+    averageSizeObserver.disconnect();
     shadow.removeEventListener('keydown', isolateKeyboard);
     shadow.removeEventListener('keyup', isolateKeyboard);
     entryButton.focus();
