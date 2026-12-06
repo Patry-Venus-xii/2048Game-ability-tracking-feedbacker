@@ -2,6 +2,8 @@ export const SOURCE = 'play2048.co';
 const RECORD_PREFIX = 'record:';
 const TRACKING_KEY = 'tracking:current';
 const RECORD_FIELDS = ['id', 'source', 'endedAt', 'score', 'maxTile'];
+const LEGACY_FIELDS = [...RECORD_FIELDS].sort().join(',');
+const CURRENT_FIELDS = [...RECORD_FIELDS, 'qualified', 'evidence'].sort().join(',');
 const UNLOCKS_KEY = 'achievements:unlocked';
 const INVALIDATED_KEY = 'records:invalidated';
 const RESET_KEY = 'reset:pending';
@@ -17,28 +19,29 @@ function plainObject(value) {
 
 export function validateRecord(record) {
   const keys = plainObject(record) ? Object.keys(record).sort().join(',') : '';
-  const legacy = [...RECORD_FIELDS].sort().join(',');
-  const current = [...RECORD_FIELDS, 'qualified', 'evidence'].sort().join(',');
-  if (keys !== legacy && keys !== current) {
+  if (keys !== CURRENT_FIELDS) {
     throw new Error('战绩字段不完整或包含未知字段');
   }
-  if (keys === current && (record.qualified !== true || !plainObject(record.evidence))) {
+  if (record.qualified !== true || !plainObject(record.evidence)) {
     throw new Error('有效战绩缺少资格或过程证据');
   }
-  if (keys === current) {
-    const { terminalBoard, firstFullBoardNoMoves, operationAchievements } = record.evidence;
-    if (Object.keys(record.evidence).sort().join(',') !==
-        'firstFullBoardNoMoves,operationAchievements,terminalBoard' ||
-        !Array.isArray(terminalBoard) || terminalBoard.length !== 4 ||
-        !terminalBoard.every((row) => Array.isArray(row) && row.length === 4 &&
-          row.every((tile) => tile === null || Number.isSafeInteger(tile) && tile >= 2 &&
-            Number.isInteger(Math.log2(tile)))) ||
-        typeof firstFullBoardNoMoves !== 'boolean' ||
-        !Array.isArray(operationAchievements) ||
-        !operationAchievements.every((id) => REALTIME_ACHIEVEMENTS.has(id))) {
-      throw new Error('有效战绩的过程证据无效');
-    }
+  const { terminalBoard, firstFullBoardNoMoves, operationAchievements } = record.evidence;
+  if (Object.keys(record.evidence).sort().join(',') !==
+      'firstFullBoardNoMoves,operationAchievements,terminalBoard' ||
+      !Array.isArray(terminalBoard) || terminalBoard.length !== 4 ||
+      !terminalBoard.every((row) => Array.isArray(row) && row.length === 4 &&
+        row.every((tile) => tile === null || Number.isSafeInteger(tile) && tile >= 2 &&
+          Number.isInteger(Math.log2(tile)))) ||
+      typeof firstFullBoardNoMoves !== 'boolean' ||
+      !Array.isArray(operationAchievements) ||
+      !operationAchievements.every((id) => REALTIME_ACHIEVEMENTS.has(id))) {
+    throw new Error('有效战绩的过程证据无效');
   }
+  validateRecordFields(record);
+  return record;
+}
+
+function validateRecordFields(record) {
   if (typeof record.id !== 'string' || record.id.length === 0 || record.id.length > 200) {
     throw new Error('战绩 ID 必须是非空字符串');
   }
@@ -53,7 +56,18 @@ export function validateRecord(record) {
   if (!Number.isSafeInteger(record.maxTile) || record.maxTile < 2 || !Number.isInteger(Math.log2(record.maxTile))) {
     throw new Error('最大数字必须是至少为 2 的 2 的整数次幂');
   }
-  return record;
+}
+
+function isStoredLegacyRecord(record) {
+  return plainObject(record) && Object.keys(record).sort().join(',') === LEGACY_FIELDS;
+}
+
+function validateStoredRecord(record) {
+  if (isStoredLegacyRecord(record)) {
+    validateRecordFields(record);
+    return record;
+  }
+  return validateRecord(record);
 }
 
 export function sameRecord(a, b) {
@@ -69,30 +83,26 @@ export function parseBackup(text) {
   } catch {
     throw new Error('备份不是有效的 JSON');
   }
-  if (!plainObject(data) || !Array.isArray(data.records) ||
-      !(data.schemaVersion === 1 && Object.keys(data).sort().join(',') === 'records,schemaVersion') &&
-      !(data.schemaVersion === 2 && Object.keys(data).sort().join(',') === 'invalidated,records,schemaVersion,unlocks' &&
-        Array.isArray(data.unlocks) && data.unlocks.every((id) => REALTIME_ACHIEVEMENTS.has(id)) &&
-        Array.isArray(data.invalidated) && data.invalidated.every((id) => typeof id === 'string' && id.length > 0))) {
+  if (!plainObject(data) || data.schemaVersion !== 2 ||
+      Object.keys(data).sort().join(',') !== 'invalidated,records,schemaVersion,unlocks' ||
+      !Array.isArray(data.records) ||
+      !Array.isArray(data.unlocks) || !data.unlocks.every((id) => REALTIME_ACHIEVEMENTS.has(id)) ||
+      !Array.isArray(data.invalidated) ||
+      !data.invalidated.every((id) => typeof id === 'string' && id.length > 0)) {
     throw new Error('备份格式或版本不受支持');
   }
   data.records.forEach((record, index) => {
     try {
-      validateRecord(record);
-      if (data.schemaVersion === 1 && record.qualified === true) {
-        throw new Error('旧版备份不能包含资格证明');
-      }
+      validateStoredRecord(record);
     } catch (error) {
       throw new Error(`第 ${index + 1} 条战绩无效：${error.message}`);
     }
   });
-  if (data.schemaVersion === 2) {
-    const unlocks = new Set(data.unlocks);
-    for (const record of data.records) {
-      if (record.qualified === true &&
-          record.evidence.operationAchievements.some((id) => !unlocks.has(id))) {
-        throw new Error('备份缺少已记录的实时解锁');
-      }
+  const unlocks = new Set(data.unlocks);
+  for (const record of data.records) {
+    if (!isStoredLegacyRecord(record) &&
+        record.evidence.operationAchievements.some((id) => !unlocks.has(id))) {
+      throw new Error('备份缺少已记录的实时解锁');
     }
   }
   return data;
@@ -118,7 +128,7 @@ export function createStorage(api) {
   function getRecord(id) {
     ensureReady();
     const value = api.getValue(`${RECORD_PREFIX}${id}`, null);
-    return value === null ? null : validateRecord(value);
+    return value === null ? null : validateStoredRecord(value);
   }
 
   function listRecords() {
@@ -127,10 +137,10 @@ export function createStorage(api) {
     return api.listValues()
       .filter((key) => key.startsWith(RECORD_PREFIX))
       .map((key) => {
-        const record = validateRecord(api.getValue(key, null));
+        const record = validateStoredRecord(api.getValue(key, null));
         if (key !== `${RECORD_PREFIX}${record.id}`) throw new Error('战绩存储键与 ID 不一致');
-        return record;
-      }).filter((record) => !invalidated.has(record.id));
+        return isStoredLegacyRecord(record) ? null : record;
+      }).filter((record) => record !== null && !invalidated.has(record.id));
   }
 
   function putRecord(record) {
@@ -152,19 +162,18 @@ export function createStorage(api) {
     const records = backup.records;
     const report = { added: 0, skipped: 0, conflicts: 0, incomplete: false, error: null };
     const seen = new Map();
-    if (backup.schemaVersion === 2) {
-      try {
-        setInvalidated([...new Set([...getInvalidated(), ...backup.invalidated])]);
-        const unlocks = new Set(getUnlocks());
-        for (const id of backup.unlocks) unlocks.add(id);
-        setUnlocks([...unlocks]);
-      } catch (error) {
-        report.incomplete = true;
-        report.error = error.message;
-        return report;
-      }
+    try {
+      setInvalidated([...new Set([...getInvalidated(), ...backup.invalidated])]);
+      const unlocks = new Set(getUnlocks());
+      for (const id of backup.unlocks) unlocks.add(id);
+      setUnlocks([...unlocks]);
+    } catch (error) {
+      report.incomplete = true;
+      report.error = error.message;
+      return report;
     }
     for (const record of records) {
+      if (isStoredLegacyRecord(record)) { report.skipped++; continue; }
       if (getInvalidated().includes(record.id)) { report.skipped++; continue; }
       const prior = seen.get(record.id);
       if (prior) {

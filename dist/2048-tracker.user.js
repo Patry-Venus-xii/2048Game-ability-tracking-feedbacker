@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         2048 游戏能力追踪反馈器
 // @namespace    https://play2048.co/
-// @version      1.3.0
+// @version      1.4.0
 // @description  记录合格 2048 对局，展示统计、评级与成就
 // @match        https://play2048.co/
 // @match        https://play2048.co/classic
@@ -20,6 +20,8 @@
   var RECORD_PREFIX = "record:";
   var TRACKING_KEY = "tracking:current";
   var RECORD_FIELDS = ["id", "source", "endedAt", "score", "maxTile"];
+  var LEGACY_FIELDS = [...RECORD_FIELDS].sort().join(",");
+  var CURRENT_FIELDS = [...RECORD_FIELDS, "qualified", "evidence"].sort().join(",");
   var UNLOCKS_KEY = "achievements:unlocked";
   var INVALIDATED_KEY = "records:invalidated";
   var RESET_KEY = "reset:pending";
@@ -47,20 +49,20 @@
   }
   function validateRecord(record) {
     const keys = plainObject(record) ? Object.keys(record).sort().join(",") : "";
-    const legacy = [...RECORD_FIELDS].sort().join(",");
-    const current = [...RECORD_FIELDS, "qualified", "evidence"].sort().join(",");
-    if (keys !== legacy && keys !== current) {
+    if (keys !== CURRENT_FIELDS) {
       throw new Error("战绩字段不完整或包含未知字段");
     }
-    if (keys === current && (record.qualified !== true || !plainObject(record.evidence))) {
+    if (record.qualified !== true || !plainObject(record.evidence)) {
       throw new Error("有效战绩缺少资格或过程证据");
     }
-    if (keys === current) {
-      const { terminalBoard, firstFullBoardNoMoves, operationAchievements } = record.evidence;
-      if (Object.keys(record.evidence).sort().join(",") !== "firstFullBoardNoMoves,operationAchievements,terminalBoard" || !Array.isArray(terminalBoard) || terminalBoard.length !== 4 || !terminalBoard.every((row) => Array.isArray(row) && row.length === 4 && row.every((tile) => tile === null || Number.isSafeInteger(tile) && tile >= 2 && Number.isInteger(Math.log2(tile)))) || typeof firstFullBoardNoMoves !== "boolean" || !Array.isArray(operationAchievements) || !operationAchievements.every((id) => REALTIME_ACHIEVEMENTS.has(id))) {
-        throw new Error("有效战绩的过程证据无效");
-      }
+    const { terminalBoard, firstFullBoardNoMoves, operationAchievements } = record.evidence;
+    if (Object.keys(record.evidence).sort().join(",") !== "firstFullBoardNoMoves,operationAchievements,terminalBoard" || !Array.isArray(terminalBoard) || terminalBoard.length !== 4 || !terminalBoard.every((row) => Array.isArray(row) && row.length === 4 && row.every((tile) => tile === null || Number.isSafeInteger(tile) && tile >= 2 && Number.isInteger(Math.log2(tile)))) || typeof firstFullBoardNoMoves !== "boolean" || !Array.isArray(operationAchievements) || !operationAchievements.every((id) => REALTIME_ACHIEVEMENTS.has(id))) {
+      throw new Error("有效战绩的过程证据无效");
     }
+    validateRecordFields(record);
+    return record;
+  }
+  function validateRecordFields(record) {
     if (typeof record.id !== "string" || record.id.length === 0 || record.id.length > 200) {
       throw new Error("战绩 ID 必须是非空字符串");
     }
@@ -74,7 +76,16 @@
     if (!Number.isSafeInteger(record.maxTile) || record.maxTile < 2 || !Number.isInteger(Math.log2(record.maxTile))) {
       throw new Error("最大数字必须是至少为 2 的 2 的整数次幂");
     }
-    return record;
+  }
+  function isStoredLegacyRecord(record) {
+    return plainObject(record) && Object.keys(record).sort().join(",") === LEGACY_FIELDS;
+  }
+  function validateStoredRecord(record) {
+    if (isStoredLegacyRecord(record)) {
+      validateRecordFields(record);
+      return record;
+    }
+    return validateRecord(record);
   }
   function sameRecord(a, b) {
     const canonical = (value) => Array.isArray(value) ? value.map(canonical) : plainObject(value) ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])])) : value;
@@ -87,25 +98,20 @@
     } catch {
       throw new Error("备份不是有效的 JSON");
     }
-    if (!plainObject(data) || !Array.isArray(data.records) || !(data.schemaVersion === 1 && Object.keys(data).sort().join(",") === "records,schemaVersion") && !(data.schemaVersion === 2 && Object.keys(data).sort().join(",") === "invalidated,records,schemaVersion,unlocks" && Array.isArray(data.unlocks) && data.unlocks.every((id) => REALTIME_ACHIEVEMENTS.has(id)) && Array.isArray(data.invalidated) && data.invalidated.every((id) => typeof id === "string" && id.length > 0))) {
+    if (!plainObject(data) || data.schemaVersion !== 2 || Object.keys(data).sort().join(",") !== "invalidated,records,schemaVersion,unlocks" || !Array.isArray(data.records) || !Array.isArray(data.unlocks) || !data.unlocks.every((id) => REALTIME_ACHIEVEMENTS.has(id)) || !Array.isArray(data.invalidated) || !data.invalidated.every((id) => typeof id === "string" && id.length > 0)) {
       throw new Error("备份格式或版本不受支持");
     }
     data.records.forEach((record, index) => {
       try {
-        validateRecord(record);
-        if (data.schemaVersion === 1 && record.qualified === true) {
-          throw new Error("旧版备份不能包含资格证明");
-        }
+        validateStoredRecord(record);
       } catch (error) {
         throw new Error(`第 ${index + 1} 条战绩无效：${error.message}`);
       }
     });
-    if (data.schemaVersion === 2) {
-      const unlocks = new Set(data.unlocks);
-      for (const record of data.records) {
-        if (record.qualified === true && record.evidence.operationAchievements.some((id) => !unlocks.has(id))) {
-          throw new Error("备份缺少已记录的实时解锁");
-        }
+    const unlocks = new Set(data.unlocks);
+    for (const record of data.records) {
+      if (!isStoredLegacyRecord(record) && record.evidence.operationAchievements.some((id) => !unlocks.has(id))) {
+        throw new Error("备份缺少已记录的实时解锁");
       }
     }
     return data;
@@ -126,16 +132,16 @@
     function getRecord(id) {
       ensureReady();
       const value = api.getValue(`${RECORD_PREFIX}${id}`, null);
-      return value === null ? null : validateRecord(value);
+      return value === null ? null : validateStoredRecord(value);
     }
     function listRecords() {
       ensureReady();
       const invalidated = new Set(getInvalidated());
       return api.listValues().filter((key) => key.startsWith(RECORD_PREFIX)).map((key) => {
-        const record = validateRecord(api.getValue(key, null));
+        const record = validateStoredRecord(api.getValue(key, null));
         if (key !== `${RECORD_PREFIX}${record.id}`) throw new Error("战绩存储键与 ID 不一致");
-        return record;
-      }).filter((record) => !invalidated.has(record.id));
+        return isStoredLegacyRecord(record) ? null : record;
+      }).filter((record) => record !== null && !invalidated.has(record.id));
     }
     function putRecord(record) {
       ensureReady();
@@ -155,19 +161,21 @@
       const records = backup.records;
       const report = { added: 0, skipped: 0, conflicts: 0, incomplete: false, error: null };
       const seen = /* @__PURE__ */ new Map();
-      if (backup.schemaVersion === 2) {
-        try {
-          setInvalidated([.../* @__PURE__ */ new Set([...getInvalidated(), ...backup.invalidated])]);
-          const unlocks = new Set(getUnlocks());
-          for (const id of backup.unlocks) unlocks.add(id);
-          setUnlocks([...unlocks]);
-        } catch (error) {
-          report.incomplete = true;
-          report.error = error.message;
-          return report;
-        }
+      try {
+        setInvalidated([.../* @__PURE__ */ new Set([...getInvalidated(), ...backup.invalidated])]);
+        const unlocks = new Set(getUnlocks());
+        for (const id of backup.unlocks) unlocks.add(id);
+        setUnlocks([...unlocks]);
+      } catch (error) {
+        report.incomplete = true;
+        report.error = error.message;
+        return report;
       }
       for (const record of records) {
+        if (isStoredLegacyRecord(record)) {
+          report.skipped++;
+          continue;
+        }
         if (getInvalidated().includes(record.id)) {
           report.skipped++;
           continue;
@@ -792,7 +800,7 @@
   }
 
   // src/styles.css
-  var styles_default = ':host { display: block; align-self: center; width: min(100%, 492px); padding: 0 12px; margin: 8px 0 0; font-family: Manrope, system-ui, sans-serif; color: #29231d; user-select: text; }\n* { box-sizing: border-box; }\nbutton, input { font: inherit; }\nbutton { cursor: pointer; border: 1px solid #b9aa97; border-radius: 8px; background: #fffdfa; color: #29231d; padding: 8px 12px; font-size: 14px; line-height: 20px; }\nbutton:hover, .import-label:hover { background: #efe8dc; }\nbutton:active, .import-label:active { transform: scale(.98); }\nbutton:focus-visible, input:focus-visible, svg:focus-visible, .import-label:focus-within { outline: 3px solid #346e86; outline-offset: 2px; }\nbutton:disabled { opacity: .45; cursor: default; }\nbutton:disabled:hover { background: #fffdfa; }\n[hidden] { display: none !important; }\n.entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; font-size: 14px; line-height: 20px; }\n.open-button { border-color: #716353; background: #635548; color: #fff; font-weight: 600; }\n.open-button:hover { background: #4b4036; }\n.entry-status { color: #61574d; }\n.overlay { position: fixed; inset: 0; z-index: 99999; display: flex; justify-content: flex-end; }\n.backdrop { position: absolute; inset: 0; background: rgb(20 17 14 / 48%); }\n.sheet { position: relative; width: min(880px, 100vw); height: 100dvh; overflow: auto; overscroll-behavior: contain; background: #faf8f4; box-shadow: -8px 0 32px rgb(24 19 13 / 18%); }\n.panel-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 24px 32px; background: #fffdfa; border-bottom: 1px solid #ddd2c3; }\n.eyebrow { margin: 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .08em; color: #6c6256; }\nh2 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; text-wrap: balance; }\nh3 { margin: 0 0 16px; font-size: 18px; line-height: 28px; font-weight: 700; text-wrap: balance; }\np { text-wrap: pretty; }\n.panel-status { margin: 8px 0 0; color: #61574d; font-size: 14px; line-height: 20px; }\n.panel-status button { padding: 4px 8px; }\n.content { display: grid; gap: 24px; padding: 24px 32px 48px; }\nsection { padding: 24px; border: 1px solid #e1d8cd; border-radius: 12px; background: #fffdfa; }\n.message { margin: 0; padding: 12px 16px; border-radius: 8px; background: #e9f2ed; color: #245d46; font-size: 14px; line-height: 20px; }\n.message.error { background: #f8e9e5; color: #8c3f2e; }\n.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }\n.metric { min-width: 0; padding: 16px; border-radius: 8px; background: #f2eee8; }\n.metric span { display: block; color: #645a4f; font-size: 12px; line-height: 16px; }\n.metric strong { display: block; margin-top: 8px; overflow-wrap: anywhere; font-size: 20px; line-height: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.metric-average strong { white-space: nowrap; overflow-wrap: normal; }\n.scope-note, .chart-note { margin: 12px 0 0; color: #645a4f; font-size: 14px; line-height: 20px; }\n.section-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }\n.section-heading h3 { margin-bottom: 0; }\n.segmented { display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: #f2eee8; }\n.segmented button { border: 0; background: transparent; }\n.segmented button[aria-pressed="true"] { background: #fffdfa; box-shadow: 0 1px 3px rgb(24 19 13 / 12%); }\n.legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 4px; color: #645a4f; font-size: 12px; line-height: 16px; }\n.legend span { display: flex; align-items: center; gap: 8px; }\n.legend i { display: inline-block; flex: none; width: 24px; height: 0; }\n.legend-score { border-top: 3px solid #346e86; }\n.legend-global-average { border-top: 3px dashed #bb7245; }\n.legend-recent-average { border-top: 3px dotted #8063a1; }\n.chart { width: 100%; min-height: 80px; color: #645a4f; font-size: 14px; line-height: 20px; }\n.chart svg { display: block; width: 100%; height: auto; overflow: visible; }\n.grid-line { stroke: #ded6cb; stroke-width: 1; }\n.axis-label, .bar-label, .bar-count { fill: #645a4f; font: 12px Manrope, system-ui, sans-serif; }\n.score-line { fill: none; stroke: #346e86; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }\n.global-average-line, .shared-average-line { stroke: #bb7245; stroke-width: 2.5; stroke-dasharray: 6 5; }\n.recent-average-line { stroke: #8063a1; stroke-width: 2.5; stroke-dasharray: 2 5; }\n.global-average-label { fill: #8c4e2b; font: 12px Manrope, system-ui, sans-serif; }\n.recent-average-label { fill: #624781; font: 12px Manrope, system-ui, sans-serif; }\n.score-dot { fill: #346e86; stroke: #fffdfa; stroke-width: 2; cursor: pointer; }\n.distribution-bar { fill: #346e86; }\n.point-detail { min-height: 20px; margin: 8px 0 0; color: #50483f; font-size: 14px; line-height: 20px; }\n.table-wrap { overflow-x: auto; }\ntable { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }\nth { color: #645a4f; font-weight: 600; text-align: left; }\ntd, th { padding: 12px 8px; border-bottom: 1px solid #e7dfd5; }\ntd:nth-child(2), td:nth-child(3) { font-variant-numeric: tabular-nums; }\n.delete-prompt { display: block; margin-bottom: 8px; }\ntd button { margin: 2px 4px 2px 0; padding: 4px 8px; }\n.empty-history { margin: 0; padding: 24px; border-radius: 8px; background: #f2eee8; color: #645a4f; }\n.pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; font-size: 14px; }\n.backup-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }\n.clear-data { margin-top: 24px; }\n.clear-open, .clear-confirm { color: #8c3f2e; border-color: #a85d4d; }\n.clear-confirmation { margin-top: 12px; padding: 16px; border: 1px solid #d8b4aa; border-radius: 8px; background: #fff8f5; }\n.clear-confirmation p { margin: 0; }\n.clear-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }\n.clear-error { color: #8c3f2e; margin-top: 12px !important; }\n.import-label { display: inline-flex; align-items: center; position: relative; cursor: pointer; border: 1px solid #b9aa97; border-radius: 8px; background: #fffdfa; padding: 8px 12px; font-size: 14px; line-height: 20px; }\n.import-label input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }\n@media (max-width: 600px) {\n  .panel-header { padding: 16px; }\n  .content { padding: 16px 16px 32px; gap: 16px; }\n  section { padding: 16px; }\n  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .metric { padding: 12px; }\n  .metric strong { font-size: 18px; line-height: 28px; }\n  thead { display: none; }\n  tr { display: grid; padding: 12px 0; border-bottom: 1px solid #e7dfd5; }\n  td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; text-align: right; }\n  td::before { content: attr(data-label); color: #645a4f; text-align: left; }\n  td:last-child { flex-wrap: wrap; }\n  .pagination { gap: 8px; }\n}\n\n.tabs { display: flex; gap: 8px; padding: 12px 20px; }\n.tabs [aria-selected="true"] { font-weight: 700; text-decoration: underline; }\n.rating-axis { overflow-x: auto; margin-top: 12px; padding-bottom: 8px; }\n.rating-bands { display: grid; grid-template-columns: repeat(12, minmax(64px, 1fr)); width: 100%; min-width: 768px; margin: 0; padding: 0; list-style: none; border: 1px solid #d8cbbb; border-radius: 8px; overflow: hidden; }\n.rating-bands li { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 8px 4px; background: #fffdfa; border-right: 1px solid #d8cbbb; text-align: center; }\n.rating-bands li:last-child { border-right: 0; }\n.rating-bands strong { font-size: 14px; }\n.rating-bands small { display: flex; flex-direction: column; font-size: 10px; line-height: 1.3; white-space: nowrap; color: #645a4f; }\n.rating-bands .current-band { color: #245d46; background: #e6f1eb; box-shadow: inset 0 -4px #245d46; }\n.rating-current { font-size: 10px; font-weight: 700; }\n.achievement { padding: 12px 0; border-bottom: 1px solid #ddd; }\n.achievement p { margin: 4px 0; }\n.achievement progress { max-width: 70%; }\n.toast { position: fixed; top: 16px; right: 16px; z-index: 100000; box-sizing: border-box; width: min(280px, calc(100vw - 32px)); padding: 16px 24px; background: #fffdfa; border: 2px solid #716353; border-radius: 8px; box-shadow: 0 8px 24px rgb(24 19 13 / 25%); color: #3d3329; pointer-events: none; animation: toast-enter 500ms cubic-bezier(.22, 1, .36, 1) both; }\n.toast-title { display: block; color: #245d46; font-size: 12px; font-weight: 700; letter-spacing: .08em; }\n.toast-text { display: block; margin-top: 4px; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }\n.toast-description { display: block; margin-top: 8px; font-size: 14px; line-height: 1.4; color: #61574d; overflow-wrap: anywhere; }\n.toast.toast-exit { animation: toast-exit 500ms cubic-bezier(.22, 1, .36, 1) both; }\n@keyframes toast-enter { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: translateY(0); } }\n@keyframes toast-exit { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-16px); } }\n@media (prefers-reduced-motion: reduce) {\n  @keyframes toast-enter { from { opacity: 0; } to { opacity: 1; } }\n  @keyframes toast-exit { from { opacity: 1; } to { opacity: 0; } }\n}\n';
+  var styles_default = ':host { display: block; align-self: center; width: min(100%, 492px); padding: 0 12px; margin: 8px 0 0; font-family: Manrope, system-ui, sans-serif; color: #29231d; user-select: text; }\n* { box-sizing: border-box; }\nbutton, input { font: inherit; }\nbutton { cursor: pointer; border: 1px solid #b9aa97; border-radius: 8px; background: #fffdfa; color: #29231d; padding: 8px 12px; font-size: 14px; line-height: 20px; }\nbutton:hover, .import-label:hover { background: #efe8dc; }\nbutton:active, .import-label:active { transform: scale(.98); }\nbutton:focus-visible, input:focus-visible, svg:focus-visible, .import-label:focus-within { outline: 3px solid #346e86; outline-offset: 2px; }\nbutton:disabled { opacity: .45; cursor: default; }\nbutton:disabled:hover { background: #fffdfa; }\n[hidden] { display: none !important; }\n.entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; font-size: 14px; line-height: 20px; }\n.open-button { border-color: #716353; background: #635548; color: #fff; font-weight: 600; }\n.open-button:hover { background: #4b4036; }\n.entry-status { color: #61574d; }\n.overlay { position: fixed; inset: 0; z-index: 99999; display: flex; justify-content: flex-end; }\n.backdrop { position: absolute; inset: 0; background: rgb(20 17 14 / 48%); }\n.sheet { position: relative; width: min(880px, 100vw); height: 100dvh; overflow: auto; overscroll-behavior: contain; background: #faf8f4; box-shadow: -8px 0 32px rgb(24 19 13 / 18%); }\n.panel-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 24px 32px; background: #fffdfa; border-bottom: 1px solid #ddd2c3; }\n.eyebrow { margin: 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .08em; color: #6c6256; }\nh2 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; text-wrap: balance; }\nh3 { margin: 0 0 16px; font-size: 18px; line-height: 28px; font-weight: 700; text-wrap: balance; }\np { text-wrap: pretty; }\n.panel-status { margin: 8px 0 0; color: #61574d; font-size: 14px; line-height: 20px; }\n.panel-status button { padding: 4px 8px; }\n.content { display: grid; gap: 24px; padding: 24px 32px 48px; }\nsection { padding: 24px; border: 1px solid #e1d8cd; border-radius: 12px; background: #fffdfa; }\n.message { margin: 0; padding: 12px 16px; border-radius: 8px; background: #e9f2ed; color: #245d46; font-size: 14px; line-height: 20px; }\n.message.error { background: #f8e9e5; color: #8c3f2e; }\n.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }\n.metric { min-width: 0; padding: 16px; border-radius: 8px; background: #f2eee8; }\n.metric span { display: block; color: #645a4f; font-size: 12px; line-height: 16px; }\n.metric strong { display: block; margin-top: 8px; overflow-wrap: anywhere; font-size: 20px; line-height: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.metric-average strong { white-space: nowrap; overflow-wrap: normal; }\n.scope-note, .chart-note { margin: 12px 0 0; color: #645a4f; font-size: 14px; line-height: 20px; }\n.section-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }\n.section-heading h3 { margin-bottom: 0; }\n.segmented { display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: #f2eee8; }\n.segmented button { border: 0; background: transparent; }\n.segmented button[aria-pressed="true"] { background: #fffdfa; box-shadow: 0 1px 3px rgb(24 19 13 / 12%); }\n.legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 4px; color: #645a4f; font-size: 12px; line-height: 16px; }\n.legend span { display: flex; align-items: center; gap: 8px; }\n.legend i { display: inline-block; flex: none; width: 24px; height: 0; }\n.legend-score { border-top: 3px solid #346e86; }\n.legend-global-average { border-top: 3px dashed #bb7245; }\n.legend-recent-average { border-top: 3px dotted #8063a1; }\n.chart { width: 100%; min-height: 80px; color: #645a4f; font-size: 14px; line-height: 20px; }\n.chart svg { display: block; width: 100%; height: auto; overflow: visible; }\n.grid-line { stroke: #ded6cb; stroke-width: 1; }\n.axis-label, .bar-label, .bar-count { fill: #645a4f; font: 12px Manrope, system-ui, sans-serif; }\n.score-line { fill: none; stroke: #346e86; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }\n.global-average-line, .shared-average-line { stroke: #bb7245; stroke-width: 2.5; stroke-dasharray: 6 5; }\n.recent-average-line { stroke: #8063a1; stroke-width: 2.5; stroke-dasharray: 2 5; }\n.global-average-label { fill: #8c4e2b; font: 12px Manrope, system-ui, sans-serif; }\n.recent-average-label { fill: #624781; font: 12px Manrope, system-ui, sans-serif; }\n.score-dot { fill: #346e86; stroke: #fffdfa; stroke-width: 2; cursor: pointer; }\n.distribution-bar { fill: #346e86; }\n.point-detail { min-height: 20px; margin: 8px 0 0; color: #50483f; font-size: 14px; line-height: 20px; }\n.table-wrap { overflow-x: auto; }\ntable { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }\nth { color: #645a4f; font-weight: 600; text-align: left; }\ntd, th { padding: 12px 8px; border-bottom: 1px solid #e7dfd5; }\ntd:nth-child(2), td:nth-child(3) { font-variant-numeric: tabular-nums; }\n.delete-prompt { display: block; margin-bottom: 8px; }\ntd button { margin: 2px 4px 2px 0; padding: 4px 8px; }\n.empty-history { margin: 0; padding: 24px; border-radius: 8px; background: #f2eee8; color: #645a4f; }\n.pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; font-size: 14px; }\n.backup-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }\n.clear-data { margin-top: 24px; }\n.clear-open, .clear-confirm { color: #8c3f2e; border-color: #a85d4d; }\n.clear-confirmation { margin-top: 12px; padding: 16px; border: 1px solid #d8b4aa; border-radius: 8px; background: #fff8f5; }\n.clear-confirmation p { margin: 0; }\n.clear-confirmation .clear-active-warning { margin-top: 12px; }\n.clear-active-warning strong { font-weight: 700; }\n.clear-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }\n.clear-error { color: #8c3f2e; margin-top: 12px !important; }\n.import-label { display: inline-flex; align-items: center; position: relative; cursor: pointer; border: 1px solid #b9aa97; border-radius: 8px; background: #fffdfa; padding: 8px 12px; font-size: 14px; line-height: 20px; }\n.import-label input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }\n@media (max-width: 600px) {\n  .panel-header { padding: 16px; }\n  .content { padding: 16px 16px 32px; gap: 16px; }\n  section { padding: 16px; }\n  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .metric { padding: 12px; }\n  .metric strong { font-size: 18px; line-height: 28px; }\n  thead { display: none; }\n  tr { display: grid; padding: 12px 0; border-bottom: 1px solid #e7dfd5; }\n  td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; text-align: right; }\n  td::before { content: attr(data-label); color: #645a4f; text-align: left; }\n  td:last-child { flex-wrap: wrap; }\n  .pagination { gap: 8px; }\n}\n\n.tabs { display: flex; gap: 8px; padding: 12px 20px; }\n.tabs [aria-selected="true"] { font-weight: 700; text-decoration: underline; }\n.rating-axis { overflow-x: auto; margin-top: 12px; padding-bottom: 8px; }\n.rating-bands { display: grid; grid-template-columns: repeat(12, minmax(64px, 1fr)); width: 100%; min-width: 768px; margin: 0; padding: 0; list-style: none; border: 1px solid #d8cbbb; border-radius: 8px; overflow: hidden; }\n.rating-bands li { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 8px 4px; background: #fffdfa; border-right: 1px solid #d8cbbb; text-align: center; }\n.rating-bands li:last-child { border-right: 0; }\n.rating-bands strong { font-size: 14px; }\n.rating-bands small { display: flex; flex-direction: column; font-size: 10px; line-height: 1.3; white-space: nowrap; color: #645a4f; }\n.rating-bands .current-band { color: #245d46; background: #e6f1eb; box-shadow: inset 0 -4px #245d46; }\n.rating-current { font-size: 10px; font-weight: 700; }\n.achievement { padding: 12px 0; border-bottom: 1px solid #ddd; }\n.achievement p { margin: 4px 0; }\n.achievement progress { max-width: 70%; }\n.toast { position: fixed; top: 16px; right: 16px; z-index: 100000; box-sizing: border-box; width: min(280px, calc(100vw - 32px)); padding: 16px 24px; background: #fffdfa; border: 2px solid #716353; border-radius: 8px; box-shadow: 0 8px 24px rgb(24 19 13 / 25%); color: #3d3329; pointer-events: none; animation: toast-enter 500ms cubic-bezier(.22, 1, .36, 1) both; }\n.toast-title { display: block; color: #245d46; font-size: 12px; font-weight: 700; letter-spacing: .08em; }\n.toast-text { display: block; margin-top: 4px; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }\n.toast-description { display: block; margin-top: 8px; font-size: 14px; line-height: 1.4; color: #61574d; overflow-wrap: anywhere; }\n.toast.toast-exit { animation: toast-exit 500ms cubic-bezier(.22, 1, .36, 1) both; }\n@keyframes toast-enter { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: translateY(0); } }\n@keyframes toast-exit { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-16px); } }\n@media (prefers-reduced-motion: reduce) {\n  @keyframes toast-enter { from { opacity: 0; } to { opacity: 1; } }\n  @keyframes toast-exit { from { opacity: 1; } to { opacity: 0; } }\n}\n';
 
   // src/charts.js
   var SVG_NS = "http://www.w3.org/2000/svg";
@@ -1051,14 +1059,14 @@
             <div class="table-wrap"><table><thead><tr><th scope="col">结束时间</th><th scope="col">分数</th><th scope="col">最大数字</th></tr></thead><tbody></tbody></table></div>
             <div class="pagination"><button class="previous" type="button">上一页</button><span class="page-label"></span><button class="next" type="button">下一页</button></div>
           </section>
-          <section><h3>旧版战绩</h3><p class="scope-note">旧版战绩缺少资格证据，不计入新统计及评级。</p><div class="legacy-history"></div></section>
           <section aria-labelledby="backup-heading">
             <h3 id="backup-heading">备份与恢复</h3>
             <p class="scope-note">数据仅保存在当前浏览器的脚本存储中。清理脚本数据前请先导出备份。</p>
             <div class="backup-actions"><button class="export" type="button">导出 JSON 备份</button><label class="import-label">导入 JSON 备份<input class="import" type="file" accept=".json,application/json"></label></div>
             <div class="clear-data"><button class="clear-open" type="button" aria-expanded="false" aria-controls="clear-confirmation">清除数据</button>
               <div id="clear-confirmation" class="clear-confirmation" hidden>
-                <p>将清除全部战绩、成就和当前追踪数据，此操作不可撤销。需要保留数据时，请先导出备份。</p>
+                <p>将清除全部战绩、成就和当前追踪数据，此操作不可撤销。需要保留有效战绩和成就时，请先导出备份。</p>
+                <p class="clear-active-warning" role="status" hidden><strong>当前对局尚未结束：确认清除后，本局已记录的数据会被删除，后续产生的数据也不会再被本脚本追踪或记录。</strong></p>
                 <div class="clear-actions"><button class="clear-confirm" type="button">确认清除所有数据</button><button class="clear-cancel" type="button">取消</button></div>
                 <p class="clear-error" role="alert" hidden></p>
               </div>
@@ -1281,17 +1289,7 @@
     }
     function refresh() {
       try {
-        const allRecords = storage.listRecords();
-        records = allRecords.filter((record) => record.qualified === true);
-        const legacy = find(".legacy-history");
-        legacy.replaceChildren();
-        const oldRecords = allRecords.filter((record) => record.qualified !== true);
-        if (!oldRecords.length) legacy.textContent = "暂无旧版战绩。";
-        for (const record of oldRecords) {
-          const row = document.createElement("p");
-          row.textContent = `${dateTime(record.endedAt)} · ${integer.format(record.score)} 分 · 最大数字 ${integer.format(record.maxTile)}`;
-          legacy.append(row);
-        }
+        records = storage.listRecords().filter((record) => record.qualified === true);
         statistics = calculateStatistics(records);
         renderRatingAndAchievements();
         render();
@@ -1373,7 +1371,8 @@
         page = 0;
         refresh();
         hideClearConfirmation();
-        announce("所有数据已清除。");
+        announce("");
+        queueToast("清除完成", "所有数据已清除。");
       } catch (error) {
         const detail = find(".clear-error");
         detail.textContent = `清除未完成：${error.message}。请重试。`;
@@ -1406,7 +1405,7 @@
         if (epoch !== importEpoch) return;
         const report = storage.importBackup(text);
         refresh();
-        const summary = `新增 ${report.added} 条，重复跳过 ${report.skipped} 条，冲突 ${report.conflicts} 条。`;
+        const summary = `新增 ${report.added} 条，跳过 ${report.skipped} 条，冲突 ${report.conflicts} 条。`;
         announce(report.incomplete ? `导入未完成：${summary}${report.error}` : `导入完成：${summary}`, report.incomplete);
       } catch (error) {
         announce(`导入失败：${error.message}`, true);
@@ -1448,8 +1447,11 @@
         if (opened) refresh();
       }
     }
+    function setGameKind(kind) {
+      find(".clear-active-warning").hidden = !["fresh", "playing", "won"].includes(kind);
+    }
     refresh();
-    return { setStatus, refresh, open, close, host, showToast };
+    return { setStatus, setGameKind, refresh, open, close, host, showToast };
   }
 
   // src/play2048.js
@@ -1550,6 +1552,7 @@
           watching = true;
           void watchGame((snapshot) => {
             if (!suspended) tracker.observe(snapshot);
+            panel?.setGameKind(snapshot?.kind);
           });
         }
       }

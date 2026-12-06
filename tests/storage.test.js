@@ -3,7 +3,21 @@ import assert from 'node:assert/strict';
 import { createStorage, parseBackup } from '../src/storage.js';
 
 function record(id, score = 100) {
-  return { id, source: 'play2048.co', endedAt: '2026-12-01T12:00:00.000Z', score, maxTile: 128 };
+  return { id, source: 'play2048.co', endedAt: '2026-12-01T12:00:00.000Z', score,
+    maxTile: 128, qualified: true, evidence: {
+      terminalBoard: [[128, 2, null, null], [null, null, null, null],
+        [null, null, null, null], [null, null, null, null]],
+      firstFullBoardNoMoves: false, operationAchievements: []
+    } };
+}
+
+function legacyRecord(id, score = 100) {
+  const { qualified: _qualified, evidence: _evidence, ...legacy } = record(id, score);
+  return legacy;
+}
+
+function backup(records, unlocks = [], invalidated = []) {
+  return JSON.stringify({ schemaVersion: 2, records, unlocks, invalidated });
 }
 
 function memoryApi() {
@@ -30,8 +44,9 @@ function memoryApi() {
 test('a malformed record rejects the entire import before any write', () => {
   const api = memoryApi();
   const storage = createStorage(api);
-  const invalid = { schemaVersion: 1, records: [record('ok'), { ...record('bad'), maxTile: 3 }] };
-  assert.throws(() => storage.importBackup(JSON.stringify(invalid)), /第 2 条.*最大数字/);
+  assert.throws(() => storage.importBackup(backup([
+    record('ok'), { ...record('bad'), maxTile: 3 }
+  ])), /第 2 条.*最大数字/);
   assert.deepEqual(storage.listRecords(), []);
   assert.throws(() => parseBackup('{'), /JSON/);
   assert.throws(() => parseBackup(JSON.stringify({ schemaVersion: 2, records: [] })), /版本/);
@@ -39,14 +54,14 @@ test('a malformed record rejects the entire import before any write', () => {
 
 test('import merges by ID, reports duplicates and conflicts, and exports only records', () => {
   const storage = createStorage(memoryApi());
-  const backup = JSON.stringify({ schemaVersion: 1, records: [
+  const input = backup([
     record('a'), record('a'), record('a', 200), record('b', 300)
-  ] });
-  assert.deepEqual(storage.importBackup(backup),
+  ]);
+  assert.deepEqual(storage.importBackup(input),
     { added: 2, skipped: 1, conflicts: 1, incomplete: false, error: null });
-  assert.deepEqual(storage.importBackup(JSON.stringify({ schemaVersion: 1, records: [
+  assert.deepEqual(storage.importBackup(backup([
     record('a'), record('b', 400)
-  ] })), { added: 0, skipped: 1, conflicts: 1, incomplete: false, error: null });
+  ])), { added: 0, skipped: 1, conflicts: 1, incomplete: false, error: null });
   storage.setTrackingState({ id: 'temporary', fingerprint: 'private-board' });
   const exported = JSON.parse(storage.exportBackup());
   assert.deepEqual(exported.records.map((item) => item.id), ['a', 'b']);
@@ -58,14 +73,14 @@ test('import merges by ID, reports duplicates and conflicts, and exports only re
 test('partial storage failure reports progress and a repeated import finishes', () => {
   const api = memoryApi();
   const storage = createStorage(api);
-  const backup = JSON.stringify({ schemaVersion: 1, records: [record('a'), record('b')] });
+  const input = backup([record('a'), record('b')]);
   api.failOn('record:b');
-  const partial = storage.importBackup(backup);
+  const partial = storage.importBackup(input);
   assert.equal(partial.added, 1);
   assert.equal(partial.incomplete, true);
   assert.match(partial.error, /存储不可写/);
   api.failOn(null);
-  assert.deepEqual(storage.importBackup(backup),
+  assert.deepEqual(storage.importBackup(input),
     { added: 1, skipped: 1, conflicts: 0, incomplete: false, error: null });
 });
 
@@ -75,45 +90,62 @@ test('corrupt stored records cause a read error instead of an empty history', ()
   assert.throws(() => createStorage(api).listRecords(), /字段/);
 });
 
-test('version 2 backup preserves qualified records and permanent unlocks, while old records remain unqualified', () => {
-  const storage = createStorage(memoryApi());
-  const old = record('old');
-  const current = { ...record('new'), qualified: true, evidence: {
-    terminalBoard: [[2, 4, null, null], [null, null, null, null],
-      [null, null, null, null], [null, null, null, null]],
-    firstFullBoardNoMoves: false, operationAchievements: []
-  } };
-  storage.importBackup(JSON.stringify({ schemaVersion: 1, records: [old] }));
+test('existing bare records remain stored but are absent from active records and exports', () => {
+  const api = memoryApi();
+  const storage = createStorage(api);
+  const old = legacyRecord('old');
+  const current = record('new');
+  api.values.set('record:old', old);
   storage.putRecord(current);
   storage.setUnlocks(['three-1024']);
-  const backup = JSON.parse(storage.exportBackup());
-  assert.equal(backup.schemaVersion, 2);
-  assert.deepEqual(backup.unlocks, ['three-1024']);
-  assert.deepEqual(backup.invalidated, []);
+  assert.deepEqual(storage.listRecords(), [current]);
+  assert.deepEqual(api.values.get('record:old'), old);
+  assert.throws(() => storage.putRecord(record('old')), /ID 冲突/);
+  assert.equal(storage.importBackup(backup([record('old')])).conflicts, 1);
+  assert.deepEqual(api.values.get('record:old'), old);
+  const exported = JSON.parse(storage.exportBackup());
+  assert.equal(exported.schemaVersion, 2);
+  assert.deepEqual(exported.records, [current]);
+  assert.deepEqual(exported.unlocks, ['three-1024']);
+  assert.deepEqual(exported.invalidated, []);
   const restored = createStorage(memoryApi());
-  assert.equal(restored.importBackup(JSON.stringify(backup)).incomplete, false);
-  assert.equal(restored.listRecords().find((item) => item.id === 'old').qualified, undefined);
-  assert.deepEqual(restored.listRecords().find((item) => item.id === 'new'), current);
+  assert.equal(restored.importBackup(JSON.stringify(exported)).incomplete, false);
+  assert.deepEqual(restored.listRecords(), [current]);
   assert.deepEqual(restored.getUnlocks(), ['three-1024']);
-  assert.equal(restored.importBackup(JSON.stringify(backup)).added, 0);
+  assert.equal(restored.importBackup(JSON.stringify(exported)).added, 0);
+});
+
+test('v1 backups are rejected while mixed v2 backups skip bare rows and restore qualified data', () => {
+  const old = legacyRecord('old');
+  const current = record('new');
+  const storage = createStorage(memoryApi());
+  assert.throws(() => storage.importBackup(JSON.stringify({ schemaVersion: 1,
+    records: [old] })), /版本不受支持/);
+  assert.deepEqual(storage.importBackup(backup([old, current], ['tile-512'], ['invalidated'])),
+    { added: 1, skipped: 1, conflicts: 0, incomplete: false, error: null });
+  assert.deepEqual(storage.listRecords(), [current]);
+  assert.deepEqual(storage.getUnlocks(), ['tile-512']);
+  assert.deepEqual(storage.getInvalidated(), ['invalidated']);
+  assert.throws(() => storage.importBackup(backup([{ ...old, maxTile: 3 }, current])), /第 1 条.*最大数字/);
+  assert.deepEqual(JSON.parse(storage.exportBackup()).records, [current]);
 });
 
 test('unlock write failure during import reports partial progress and retry completes', () => {
   const api = memoryApi();
   const storage = createStorage(api);
-  const backup = JSON.stringify({ schemaVersion: 2, records: [record('a')], unlocks: ['three-1024'], invalidated: [] });
+  const input = backup([record('a')], ['three-1024']);
   api.failOn('achievements:unlocked');
-  assert.equal(storage.importBackup(backup).incomplete, true);
+  assert.equal(storage.importBackup(input).incomplete, true);
   assert.deepEqual(storage.getUnlocks(), []);
   api.failOn(null);
-  assert.equal(storage.importBackup(backup).incomplete, false);
+  assert.equal(storage.importBackup(input).incomplete, false);
   assert.deepEqual(storage.getUnlocks(), ['three-1024']);
   assert.equal(storage.listRecords().length, 1);
 });
 
 test('invalidation tombstone prevents an older backup restoring a disqualified result', () => {
   const storage = createStorage(memoryApi());
-  const oldBackup = JSON.stringify({ schemaVersion: 1, records: [record('lost')] });
+  const oldBackup = backup([record('lost')]);
   storage.importBackup(oldBackup);
   storage.invalidateRecord('lost');
   assert.deepEqual(storage.listRecords(), []);
@@ -184,7 +216,8 @@ test('clearAllData removes only tracker-owned data and returns empty original st
   const api = memoryApi();
   const storage = createStorage(api);
   api.values.set('other:setting', 'keep');
-  storage.putRecord(record('old'));
+  api.values.set('record:old', legacyRecord('old'));
+  storage.putRecord(record('current'));
   storage.setUnlocks(['tile-512']);
   storage.invalidateRecord('lost');
   storage.setTrackingState({ id: 'active-game' });
@@ -212,7 +245,7 @@ test('partial deletion keeps a durable marker, blocks normal access and retries 
   assert.equal(storage.hasPendingClear(), true);
   assert.throws(() => storage.listRecords(), /清除未完成/);
   assert.throws(() => storage.putRecord(record('c')), /清除未完成/);
-  assert.throws(() => storage.importBackup(JSON.stringify({ schemaVersion: 1, records: [] })), /清除未完成/);
+  assert.throws(() => storage.importBackup(backup([])), /清除未完成/);
   assert.throws(() => storage.getTrackingState(), /清除未完成/);
   api.failDeleteOn(null);
   storage.clearAllData();

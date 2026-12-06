@@ -69,6 +69,8 @@ td button { margin: 2px 4px 2px 0; padding: 4px 8px; }
 .clear-open, .clear-confirm { color: #8c3f2e; border-color: #a85d4d; }
 .clear-confirmation { margin-top: 12px; padding: 16px; border: 1px solid #d8b4aa; border-radius: 8px; background: #fff8f5; }
 .clear-confirmation p { margin: 0; }
+.clear-confirmation .clear-active-warning { margin-top: 12px; }
+.clear-active-warning strong { font-weight: 700; }
 .clear-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
 .clear-error { color: #8c3f2e; margin-top: 12px !important; }
 .import-label { display: inline-flex; align-items: center; position: relative; cursor: pointer; border: 1px solid #b9aa97; border-radius: 8px; background: #fffdfa; padding: 8px 12px; font-size: 14px; line-height: 20px; }

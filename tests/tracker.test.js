@@ -181,7 +181,7 @@ test('score breakthrough unlocks before terminal and remains after skill disqual
 test('v1.0 terminal-derived tile achievement does not notify again when persisted in v1.1', () => {
   const { storage, changes, makeTracker } = fixture();
   storage.putRecord({
-    id: 'legacy-qualified', source: 'play2048.co', endedAt: '2026-11-30T12:00:00.000Z',
+    id: 'earlier-qualified', source: 'play2048.co', endedAt: '2026-11-30T12:00:00.000Z',
     score: 100, maxTile: 512, qualified: true,
     evidence: { terminalBoard: freshBoard, firstFullBoardNoMoves: false, operationAchievements: [] }
   });

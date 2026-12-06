@@ -82,14 +82,14 @@ export function createPanel(storage, onRetry, onClear) {
             <div class="table-wrap"><table><thead><tr><th scope="col">结束时间</th><th scope="col">分数</th><th scope="col">最大数字</th></tr></thead><tbody></tbody></table></div>
             <div class="pagination"><button class="previous" type="button">上一页</button><span class="page-label"></span><button class="next" type="button">下一页</button></div>
           </section>
-          <section><h3>旧版战绩</h3><p class="scope-note">旧版战绩缺少资格证据，不计入新统计及评级。</p><div class="legacy-history"></div></section>
           <section aria-labelledby="backup-heading">
             <h3 id="backup-heading">备份与恢复</h3>
             <p class="scope-note">数据仅保存在当前浏览器的脚本存储中。清理脚本数据前请先导出备份。</p>
             <div class="backup-actions"><button class="export" type="button">导出 JSON 备份</button><label class="import-label">导入 JSON 备份<input class="import" type="file" accept=".json,application/json"></label></div>
             <div class="clear-data"><button class="clear-open" type="button" aria-expanded="false" aria-controls="clear-confirmation">清除数据</button>
               <div id="clear-confirmation" class="clear-confirmation" hidden>
-                <p>将清除全部战绩、成就和当前追踪数据，此操作不可撤销。需要保留数据时，请先导出备份。</p>
+                <p>将清除全部战绩、成就和当前追踪数据，此操作不可撤销。需要保留有效战绩和成就时，请先导出备份。</p>
+                <p class="clear-active-warning" role="status" hidden><strong>当前对局尚未结束：确认清除后，本局已记录的数据会被删除，后续产生的数据也不会再被本脚本追踪或记录。</strong></p>
                 <div class="clear-actions"><button class="clear-confirm" type="button">确认清除所有数据</button><button class="clear-cancel" type="button">取消</button></div>
                 <p class="clear-error" role="alert" hidden></p>
               </div>
@@ -312,17 +312,7 @@ export function createPanel(storage, onRetry, onClear) {
 
   function refresh() {
     try {
-      const allRecords = storage.listRecords();
-      records = allRecords.filter((record) => record.qualified === true);
-      const legacy = find('.legacy-history');
-      legacy.replaceChildren();
-      const oldRecords = allRecords.filter((record) => record.qualified !== true);
-      if (!oldRecords.length) legacy.textContent = '暂无旧版战绩。';
-      for (const record of oldRecords) {
-        const row = document.createElement('p');
-        row.textContent = `${dateTime(record.endedAt)} · ${integer.format(record.score)} 分 · 最大数字 ${integer.format(record.maxTile)}`;
-        legacy.append(row);
-      }
+      records = storage.listRecords().filter((record) => record.qualified === true);
       statistics = calculateStatistics(records);
       renderRatingAndAchievements();
       render();
@@ -403,7 +393,8 @@ export function createPanel(storage, onRetry, onClear) {
       page = 0;
       refresh();
       hideClearConfirmation();
-      announce('所有数据已清除。');
+      announce('');
+      queueToast('清除完成', '所有数据已清除。');
     } catch (error) {
       const detail = find('.clear-error');
       detail.textContent = `清除未完成：${error.message}。请重试。`;
@@ -438,7 +429,7 @@ export function createPanel(storage, onRetry, onClear) {
       if (epoch !== importEpoch) return;
       const report = storage.importBackup(text);
       refresh();
-      const summary = `新增 ${report.added} 条，重复跳过 ${report.skipped} 条，冲突 ${report.conflicts} 条。`;
+      const summary = `新增 ${report.added} 条，跳过 ${report.skipped} 条，冲突 ${report.conflicts} 条。`;
       announce(report.incomplete ? `导入未完成：${summary}${report.error}` : `导入完成：${summary}`, report.incomplete);
     } catch (error) {
       announce(`导入失败：${error.message}`, true);
@@ -475,6 +466,10 @@ export function createPanel(storage, onRetry, onClear) {
     }
   }
 
+  function setGameKind(kind) {
+    find('.clear-active-warning').hidden = !['fresh', 'playing', 'won'].includes(kind);
+  }
+
   refresh();
-  return { setStatus, refresh, open, close, host, showToast };
+  return { setStatus, setGameKind, refresh, open, close, host, showToast };
 }

@@ -33,7 +33,10 @@ if (location.origin === 'https://play2048.co' && ['/', '/classic'].includes(loca
       suspended = false;
       if (!watching) {
         watching = true;
-        void watchGame((snapshot) => { if (!suspended) tracker.observe(snapshot); });
+        void watchGame((snapshot) => {
+          if (!suspended) tracker.observe(snapshot);
+          panel?.setGameKind(snapshot?.kind);
+        });
       }
     }
 

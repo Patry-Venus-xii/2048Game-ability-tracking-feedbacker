@@ -63,12 +63,10 @@ test('recent average uses up to 100 latest games and trend has no moving average
   assert.equal(result.trend.slice(-100)[0].index, 2);
 });
 
-test('legacy and ineligible records are excluded from statistics', () => {
+test('ineligible records are excluded from statistics', () => {
   const eligible = record('eligible', 100, 512);
-  const legacy = { ...record('legacy', 999999, 16384) };
-  delete legacy.qualified;
   const ineligible = { ...record('ineligible', 999999, 16384), qualified: false };
-  const result = calculateStatistics([legacy, ineligible, eligible]);
+  const result = calculateStatistics([ineligible, eligible]);
   assert.equal(result.count, 1);
   assert.equal(result.bestScore, 100);
   assert.deepEqual(result.history.map((item) => item.id), ['eligible']);
