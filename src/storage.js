@@ -7,7 +7,8 @@ const INVALIDATED_KEY = 'records:invalidated';
 const RESET_KEY = 'reset:pending';
 const REALTIME_ACHIEVEMENTS = new Set([
   'three-1024', 'under-20000', 'nine-escapes', 'double-2048', 'straight-four',
-  'tile-512', 'tile-1024', 'tile-2048', 'tile-4096', 'tile-8192', 'tile-16384'
+  'tile-512', 'tile-1024', 'tile-2048', 'tile-4096', 'tile-8192', 'tile-16384',
+  'score-5000', 'score-15000', 'score-30000', 'score-60000', 'score-120000', 'score-200000'
 ]);
 
 function plainObject(value) {

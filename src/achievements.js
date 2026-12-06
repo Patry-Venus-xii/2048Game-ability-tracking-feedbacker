@@ -115,6 +115,9 @@ export function advanceGameAchievements(previous, step) {
   for (const [target] of tileMilestones) {
     if (highestTile >= target) achieved.push(`tile-${target}`);
   }
+  for (const [target] of scoreMilestones) {
+    if (step.score >= target) achieved.push(`score-${target}`);
+  }
   if (!state.hasMerged2048 && !merged2048 && next.merged1024 >= 3) achieved.push('three-1024');
   if (merged2048 && step.score < 20000) achieved.push('under-20000');
   if (next.escapes >= 9) achieved.push('nine-escapes');
@@ -148,6 +151,8 @@ export function evaluateTerminalAchievements(record) {
 export function calculateAchievementProgress(records, permanentUnlocked = []) {
   const ordered = records.filter((record) => record.qualified === true).sort(byEndTime);
   const unlocked = new Set(permanentUnlocked);
+  const unlockedScoreFloor = Math.max(0, ...scoreMilestones
+    .filter(([target]) => unlocked.has(`score-${target}`)).map(([target]) => target));
   let reached2048 = 0;
   let streak = 0;
   let longestStreak = 0;
@@ -173,9 +178,11 @@ export function calculateAchievementProgress(records, permanentUnlocked = []) {
   return ACHIEVEMENTS.map((achievement) => {
     let current = null;
     if (achievement.category === 'games') current = ordered.length;
-    else if (achievement.category === 'score') current = bestScore;
+    else if (achievement.category === 'score') current = Math.max(bestScore, unlockedScoreFloor);
     else if (achievement.id === 'hundred-2048') current = reached2048;
     else if (achievement.id === 'streak-10') current = longestStreak;
-    return { ...achievement, current, unlocked: unlocked.has(achievement.id) };
+    return { ...achievement, current, currentIsLowerBound:
+      achievement.category === 'score' && unlockedScoreFloor > bestScore,
+    unlocked: unlocked.has(achievement.id) };
   });
 }

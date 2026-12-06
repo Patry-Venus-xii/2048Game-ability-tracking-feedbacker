@@ -160,6 +160,24 @@ test('tile breakthrough unlocks during a valid game and survives later skill use
   assert.equal(storage.getUnlocks().includes('tile-2048'), true);
 });
 
+test('score breakthrough unlocks before terminal and remains after skill disqualification', () => {
+  const { storage, changes, makeTracker } = fixture();
+  const tracker = makeTracker();
+  tracker.observe(snapshot());
+  const board = movedBoard.map((row) => [...row]);
+  tracker.observe(snapshot('playing', 1, {
+    board, score: 15000, fingerprint: 'score-15000'
+  }));
+  assert.deepEqual(storage.getUnlocks().filter((id) => id.startsWith('score-')),
+    ['score-5000', 'score-15000']);
+  assert.equal(changes.filter((event) => event.unlocked.includes('score-15000')).length, 1);
+  tracker.observe(snapshot('playing', 1, {
+    board, score: 15000, fingerprint: 'score-15000', skillUsed: true
+  }));
+  assert.deepEqual(storage.listRecords(), []);
+  assert.equal(storage.getUnlocks().includes('score-15000'), true);
+});
+
 test('v1.0 terminal-derived tile achievement does not notify again when persisted in v1.1', () => {
   const { storage, changes, makeTracker } = fixture();
   storage.putRecord({

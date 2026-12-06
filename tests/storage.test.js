@@ -161,6 +161,25 @@ test('v1.1 tile grants round-trip and a failed grant import leaves no dependent 
   assert.deepEqual(JSON.parse(storage.exportBackup()).records, [current]);
 });
 
+test('v1.3 score grant survives backup round-trip and requires its permanent grant', () => {
+  const current = { ...record('score-win', 15000), qualified: true, evidence: {
+    terminalBoard: [[4, 2, null, null], [null, null, null, null],
+      [null, null, null, null], [null, null, null, null]],
+    firstFullBoardNoMoves: false, operationAchievements: ['score-5000', 'score-15000']
+  } };
+  const backup = JSON.stringify({ schemaVersion: 2, records: [current],
+    unlocks: ['score-5000', 'score-15000'], invalidated: [] });
+  const storage = createStorage(memoryApi());
+  assert.equal(storage.importBackup(backup).incomplete, false);
+  assert.deepEqual(storage.getUnlocks(), ['score-5000', 'score-15000']);
+  const restored = createStorage(memoryApi());
+  assert.equal(restored.importBackup(storage.exportBackup()).incomplete, false);
+  assert.deepEqual(restored.getUnlocks(), ['score-5000', 'score-15000']);
+  assert.throws(() => restored.importBackup(JSON.stringify({
+    schemaVersion: 2, records: [current], unlocks: ['score-5000'], invalidated: []
+  })), /实时解锁/);
+});
+
 test('clearAllData removes only tracker-owned data and returns empty original state', () => {
   const api = memoryApi();
   const storage = createStorage(api);

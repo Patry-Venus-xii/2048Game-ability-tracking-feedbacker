@@ -81,6 +81,30 @@ test('tile milestones unlock during an operation at each threshold and remain un
   assert.equal(state.unlocked.filter((id) => id.startsWith('tile-')).length, 6);
 });
 
+test('score milestones use the settled operation score and persist each threshold once', () => {
+  let state = createGameAchievementState();
+  for (const target of [5000, 15000, 30000, 60000, 120000, 200000]) {
+    const before = step(state, `before-score-${target}`, { score: target - 1 });
+    assert.equal(before.unlocked.includes(`score-${target}`), false);
+    state = before.state;
+    const reached = step(state, `reach-score-${target}`, { score: target });
+    assert.equal(reached.unlocked.includes(`score-${target}`), true);
+    state = reached.state;
+    assert.equal(step(state, `repeat-score-${target}`, { score: target }).unlocked.includes(`score-${target}`), false);
+  }
+  assert.equal(state.unlocked.filter((id) => id.startsWith('score-')).length, 6);
+});
+
+test('a retained score unlock supplies a labeled lower bound after its game is invalidated', () => {
+  const achieved = status([], 'score-5000', ['score-5000']);
+  assert.equal(achieved.unlocked, true);
+  assert.equal(achieved.current, 5000);
+  assert.equal(achieved.currentIsLowerBound, true);
+  const measured = status([record(0, { score: 8000 })], 'score-5000', ['score-5000']);
+  assert.equal(measured.current, 8000);
+  assert.equal(measured.currentIsLowerBound, false);
+});
+
 test('hundred 2048 games and longest ten-game streak use valid terminal order', () => {
   const hundred = Array.from({ length: 100 }, (_, index) => record(index, { maxTile: 2048 }));
   assert.equal(status(hundred.slice(0, -1), 'hundred-2048').unlocked, false);
@@ -105,15 +129,15 @@ test('three 1024 products before the first 2048 satisfy 群龙无首, including 
 });
 
 test('游龙 uses post-operation score and 双子星 counts products of one operation', () => {
-  assert.deepEqual(step(createGameAchievementState(), 'a', {
+  assert.equal(step(createGameAchievementState(), 'a', {
     mergeProducts: [2048, 4], score: 19999
-  }).unlocked, ['under-20000']);
-  assert.deepEqual(step(createGameAchievementState(), 'a', {
+  }).unlocked.includes('under-20000'), true);
+  assert.equal(step(createGameAchievementState(), 'a', {
     mergeProducts: [2048], score: 20000
-  }).unlocked, []);
-  assert.deepEqual(step(createGameAchievementState(), 'a', {
+  }).unlocked.includes('under-20000'), false);
+  assert.equal(step(createGameAchievementState(), 'a', {
     mergeProducts: [2048, 2048], score: 20000
-  }).unlocked, ['double-2048']);
+  }).unlocked.includes('double-2048'), true);
   let one = step(createGameAchievementState(), 'a', { mergeProducts: [2048], score: 30000 });
   one = step(one.state, 'b', { mergeProducts: [2048], score: 40000 });
   assert.equal(one.state.unlocked.includes('double-2048'), false);

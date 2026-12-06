@@ -24,7 +24,7 @@ if (location.origin === 'https://play2048.co' && ['/', '/classic'].includes(loca
         if (change.record || change.status === 'invalidated' || change.unlocked?.length) panel.refresh();
         for (const id of change.unlocked ?? []) {
           const achievement = ACHIEVEMENTS.find((item) => item.id === id);
-          if (achievement) panel.showToast(achievement.name);
+          if (achievement) panel.showToast(achievement);
         }
     }
 

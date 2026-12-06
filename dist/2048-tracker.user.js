@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         2048 游戏能力追踪反馈器
 // @namespace    https://play2048.co/
-// @version      1.2.0
+// @version      1.3.0
 // @description  记录合格 2048 对局，展示统计、评级与成就
 // @match        https://play2048.co/
 // @match        https://play2048.co/classic
@@ -34,7 +34,13 @@
     "tile-2048",
     "tile-4096",
     "tile-8192",
-    "tile-16384"
+    "tile-16384",
+    "score-5000",
+    "score-15000",
+    "score-30000",
+    "score-60000",
+    "score-120000",
+    "score-200000"
   ]);
   function plainObject(value) {
     return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -459,6 +465,9 @@
     for (const [target] of tileMilestones) {
       if (highestTile >= target) achieved.push(`tile-${target}`);
     }
+    for (const [target] of scoreMilestones) {
+      if (step.score >= target) achieved.push(`score-${target}`);
+    }
     if (!state.hasMerged2048 && !merged2048 && next.merged1024 >= 3) achieved.push("three-1024");
     if (merged2048 && step.score < 2e4) achieved.push("under-20000");
     if (next.escapes >= 9) achieved.push("nine-escapes");
@@ -490,6 +499,7 @@
   function calculateAchievementProgress(records, permanentUnlocked = []) {
     const ordered = records.filter((record) => record.qualified === true).sort(byEndTime);
     const unlocked = new Set(permanentUnlocked);
+    const unlockedScoreFloor = Math.max(0, ...scoreMilestones.filter(([target]) => unlocked.has(`score-${target}`)).map(([target]) => target));
     let reached2048 = 0;
     let streak = 0;
     let longestStreak = 0;
@@ -515,10 +525,15 @@
     return ACHIEVEMENTS.map((achievement) => {
       let current = null;
       if (achievement.category === "games") current = ordered.length;
-      else if (achievement.category === "score") current = bestScore;
+      else if (achievement.category === "score") current = Math.max(bestScore, unlockedScoreFloor);
       else if (achievement.id === "hundred-2048") current = reached2048;
       else if (achievement.id === "streak-10") current = longestStreak;
-      return { ...achievement, current, unlocked: unlocked.has(achievement.id) };
+      return {
+        ...achievement,
+        current,
+        currentIsLowerBound: achievement.category === "score" && unlockedScoreFloor > bestScore,
+        unlocked: unlocked.has(achievement.id)
+      };
     });
   }
 
@@ -777,7 +792,7 @@
   }
 
   // src/styles.css
-  var styles_default = ':host { display: block; align-self: center; width: min(100%, 492px); padding: 0 12px; margin: 8px 0 0; font-family: Manrope, system-ui, sans-serif; color: #29231d; user-select: text; }\n* { box-sizing: border-box; }\nbutton, input { font: inherit; }\nbutton { cursor: pointer; border: 1px solid #b9aa97; border-radius: 8px; background: #fffdfa; color: #29231d; padding: 8px 12px; font-size: 14px; line-height: 20px; }\nbutton:hover, .import-label:hover { background: #efe8dc; }\nbutton:active, .import-label:active { transform: scale(.98); }\nbutton:focus-visible, input:focus-visible, svg:focus-visible, .import-label:focus-within { outline: 3px solid #346e86; outline-offset: 2px; }\nbutton:disabled { opacity: .45; cursor: default; }\nbutton:disabled:hover { background: #fffdfa; }\n[hidden] { display: none !important; }\n.entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; font-size: 14px; line-height: 20px; }\n.open-button { border-color: #716353; background: #635548; color: #fff; font-weight: 600; }\n.open-button:hover { background: #4b4036; }\n.entry-status { color: #61574d; }\n.overlay { position: fixed; inset: 0; z-index: 99999; display: flex; justify-content: flex-end; }\n.backdrop { position: absolute; inset: 0; background: rgb(20 17 14 / 48%); }\n.sheet { position: relative; width: min(880px, 100vw); height: 100dvh; overflow: auto; overscroll-behavior: contain; background: #faf8f4; box-shadow: -8px 0 32px rgb(24 19 13 / 18%); }\n.panel-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 24px 32px; background: #fffdfa; border-bottom: 1px solid #ddd2c3; }\n.eyebrow { margin: 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .08em; color: #6c6256; }\nh2 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; text-wrap: balance; }\nh3 { margin: 0 0 16px; font-size: 18px; line-height: 28px; font-weight: 700; text-wrap: balance; }\np { text-wrap: pretty; }\n.panel-status { margin: 8px 0 0; color: #61574d; font-size: 14px; line-height: 20px; }\n.panel-status button { padding: 4px 8px; }\n.content { display: grid; gap: 24px; padding: 24px 32px 48px; }\nsection { padding: 24px; border: 1px solid #e1d8cd; border-radius: 12px; background: #fffdfa; }\n.message { margin: 0; padding: 12px 16px; border-radius: 8px; background: #e9f2ed; color: #245d46; font-size: 14px; line-height: 20px; }\n.message.error { background: #f8e9e5; color: #8c3f2e; }\n.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }\n.metric { min-width: 0; padding: 16px; border-radius: 8px; background: #f2eee8; }\n.metric span { display: block; color: #645a4f; font-size: 12px; line-height: 16px; }\n.metric strong { display: block; margin-top: 8px; overflow-wrap: anywhere; font-size: 20px; line-height: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.metric-average strong { white-space: nowrap; overflow-wrap: normal; }\n.scope-note, .chart-note { margin: 12px 0 0; color: #645a4f; font-size: 14px; line-height: 20px; }\n.section-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }\n.section-heading h3 { margin-bottom: 0; }\n.segmented { display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: #f2eee8; }\n.segmented button { border: 0; background: transparent; }\n.segmented button[aria-pressed="true"] { background: #fffdfa; box-shadow: 0 1px 3px rgb(24 19 13 / 12%); }\n.legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 4px; color: #645a4f; font-size: 12px; line-height: 16px; }\n.legend span { display: flex; align-items: center; gap: 8px; }\n.legend i { display: inline-block; flex: none; width: 24px; height: 0; }\n.legend-score { border-top: 3px solid #346e86; }\n.legend-global-average { border-top: 3px dashed #bb7245; }\n.legend-recent-average { border-top: 3px dotted #8063a1; }\n.chart { width: 100%; min-height: 80px; color: #645a4f; font-size: 14px; line-height: 20px; }\n.chart svg { display: block; width: 100%; height: auto; overflow: visible; }\n.grid-line { stroke: #ded6cb; stroke-width: 1; }\n.axis-label, .bar-label, .bar-count { fill: #645a4f; font: 12px Manrope, system-ui, sans-serif; }\n.score-line { fill: none; stroke: #346e86; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }\n.global-average-line, .shared-average-line { stroke: #bb7245; stroke-width: 2.5; stroke-dasharray: 6 5; }\n.recent-average-line { stroke: #8063a1; stroke-width: 2.5; stroke-dasharray: 2 5; }\n.global-average-label { fill: #8c4e2b; font: 12px Manrope, system-ui, sans-serif; }\n.recent-average-label { fill: #624781; font: 12px Manrope, system-ui, sans-serif; }\n.score-dot { fill: #346e86; stroke: #fffdfa; stroke-width: 2; cursor: pointer; }\n.distribution-bar { fill: #346e86; }\n.point-detail { min-height: 20px; margin: 8px 0 0; color: #50483f; font-size: 14px; line-height: 20px; }\n.table-wrap { overflow-x: auto; }\ntable { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }\nth { color: #645a4f; font-weight: 600; text-align: left; }\ntd, th { padding: 12px 8px; border-bottom: 1px solid #e7dfd5; }\ntd:nth-child(2), td:nth-child(3) { font-variant-numeric: tabular-nums; }\n.delete-prompt { display: block; margin-bottom: 8px; }\ntd button { margin: 2px 4px 2px 0; padding: 4px 8px; }\n.empty-history { margin: 0; padding: 24px; border-radius: 8px; background: #f2eee8; color: #645a4f; }\n.pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; font-size: 14px; }\n.backup-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }\n.clear-data { margin-top: 24px; }\n.clear-open, .clear-confirm { color: #8c3f2e; border-color: #a85d4d; }\n.clear-confirmation { margin-top: 12px; padding: 16px; border: 1px solid #d8b4aa; border-radius: 8px; background: #fff8f5; }\n.clear-confirmation p { margin: 0; }\n.clear-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }\n.clear-error { color: #8c3f2e; margin-top: 12px !important; }\n.import-label { display: inline-flex; align-items: center; position: relative; cursor: pointer; border: 1px solid #b9aa97; border-radius: 8px; background: #fffdfa; padding: 8px 12px; font-size: 14px; line-height: 20px; }\n.import-label input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }\n@media (max-width: 600px) {\n  .panel-header { padding: 16px; }\n  .content { padding: 16px 16px 32px; gap: 16px; }\n  section { padding: 16px; }\n  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .metric { padding: 12px; }\n  .metric strong { font-size: 18px; line-height: 28px; }\n  thead { display: none; }\n  tr { display: grid; padding: 12px 0; border-bottom: 1px solid #e7dfd5; }\n  td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; text-align: right; }\n  td::before { content: attr(data-label); color: #645a4f; text-align: left; }\n  td:last-child { flex-wrap: wrap; }\n  .pagination { gap: 8px; }\n}\n\n.tabs { display: flex; gap: 8px; padding: 12px 20px; }\n.tabs [aria-selected="true"] { font-weight: 700; text-decoration: underline; }\n.rating-bands { display: flex; gap: 4px; overflow-x: auto; padding: 8px 0; }\n.rating-bands span { flex: 1 0 90px; padding: 8px; border: 1px solid #ddd; }\n.rating-bands .current-band { font-weight: 700; border-color: currentColor; }\n.achievement { padding: 12px 0; border-bottom: 1px solid #ddd; }\n.achievement p { margin: 4px 0; }\n.achievement progress { max-width: 70%; }\n.toast { position: fixed; top: 16px; right: 16px; z-index: 100000; box-sizing: border-box; width: min(280px, calc(100vw - 32px)); padding: 16px 24px; background: #fffdfa; border: 2px solid #716353; border-radius: 8px; box-shadow: 0 8px 24px rgb(24 19 13 / 25%); color: #3d3329; pointer-events: none; animation: toast-enter 500ms cubic-bezier(.22, 1, .36, 1) both; }\n.toast-title { display: block; color: #245d46; font-size: 12px; font-weight: 700; letter-spacing: .08em; }\n.toast-text { display: block; margin-top: 4px; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }\n.toast.toast-exit { animation: toast-exit 500ms cubic-bezier(.22, 1, .36, 1) both; }\n@keyframes toast-enter { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: translateY(0); } }\n@keyframes toast-exit { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-16px); } }\n@media (prefers-reduced-motion: reduce) {\n  @keyframes toast-enter { from { opacity: 0; } to { opacity: 1; } }\n  @keyframes toast-exit { from { opacity: 1; } to { opacity: 0; } }\n}\n';
+  var styles_default = ':host { display: block; align-self: center; width: min(100%, 492px); padding: 0 12px; margin: 8px 0 0; font-family: Manrope, system-ui, sans-serif; color: #29231d; user-select: text; }\n* { box-sizing: border-box; }\nbutton, input { font: inherit; }\nbutton { cursor: pointer; border: 1px solid #b9aa97; border-radius: 8px; background: #fffdfa; color: #29231d; padding: 8px 12px; font-size: 14px; line-height: 20px; }\nbutton:hover, .import-label:hover { background: #efe8dc; }\nbutton:active, .import-label:active { transform: scale(.98); }\nbutton:focus-visible, input:focus-visible, svg:focus-visible, .import-label:focus-within { outline: 3px solid #346e86; outline-offset: 2px; }\nbutton:disabled { opacity: .45; cursor: default; }\nbutton:disabled:hover { background: #fffdfa; }\n[hidden] { display: none !important; }\n.entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; font-size: 14px; line-height: 20px; }\n.open-button { border-color: #716353; background: #635548; color: #fff; font-weight: 600; }\n.open-button:hover { background: #4b4036; }\n.entry-status { color: #61574d; }\n.overlay { position: fixed; inset: 0; z-index: 99999; display: flex; justify-content: flex-end; }\n.backdrop { position: absolute; inset: 0; background: rgb(20 17 14 / 48%); }\n.sheet { position: relative; width: min(880px, 100vw); height: 100dvh; overflow: auto; overscroll-behavior: contain; background: #faf8f4; box-shadow: -8px 0 32px rgb(24 19 13 / 18%); }\n.panel-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 24px 32px; background: #fffdfa; border-bottom: 1px solid #ddd2c3; }\n.eyebrow { margin: 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .08em; color: #6c6256; }\nh2 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; text-wrap: balance; }\nh3 { margin: 0 0 16px; font-size: 18px; line-height: 28px; font-weight: 700; text-wrap: balance; }\np { text-wrap: pretty; }\n.panel-status { margin: 8px 0 0; color: #61574d; font-size: 14px; line-height: 20px; }\n.panel-status button { padding: 4px 8px; }\n.content { display: grid; gap: 24px; padding: 24px 32px 48px; }\nsection { padding: 24px; border: 1px solid #e1d8cd; border-radius: 12px; background: #fffdfa; }\n.message { margin: 0; padding: 12px 16px; border-radius: 8px; background: #e9f2ed; color: #245d46; font-size: 14px; line-height: 20px; }\n.message.error { background: #f8e9e5; color: #8c3f2e; }\n.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }\n.metric { min-width: 0; padding: 16px; border-radius: 8px; background: #f2eee8; }\n.metric span { display: block; color: #645a4f; font-size: 12px; line-height: 16px; }\n.metric strong { display: block; margin-top: 8px; overflow-wrap: anywhere; font-size: 20px; line-height: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.metric-average strong { white-space: nowrap; overflow-wrap: normal; }\n.scope-note, .chart-note { margin: 12px 0 0; color: #645a4f; font-size: 14px; line-height: 20px; }\n.section-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }\n.section-heading h3 { margin-bottom: 0; }\n.segmented { display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: #f2eee8; }\n.segmented button { border: 0; background: transparent; }\n.segmented button[aria-pressed="true"] { background: #fffdfa; box-shadow: 0 1px 3px rgb(24 19 13 / 12%); }\n.legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 4px; color: #645a4f; font-size: 12px; line-height: 16px; }\n.legend span { display: flex; align-items: center; gap: 8px; }\n.legend i { display: inline-block; flex: none; width: 24px; height: 0; }\n.legend-score { border-top: 3px solid #346e86; }\n.legend-global-average { border-top: 3px dashed #bb7245; }\n.legend-recent-average { border-top: 3px dotted #8063a1; }\n.chart { width: 100%; min-height: 80px; color: #645a4f; font-size: 14px; line-height: 20px; }\n.chart svg { display: block; width: 100%; height: auto; overflow: visible; }\n.grid-line { stroke: #ded6cb; stroke-width: 1; }\n.axis-label, .bar-label, .bar-count { fill: #645a4f; font: 12px Manrope, system-ui, sans-serif; }\n.score-line { fill: none; stroke: #346e86; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }\n.global-average-line, .shared-average-line { stroke: #bb7245; stroke-width: 2.5; stroke-dasharray: 6 5; }\n.recent-average-line { stroke: #8063a1; stroke-width: 2.5; stroke-dasharray: 2 5; }\n.global-average-label { fill: #8c4e2b; font: 12px Manrope, system-ui, sans-serif; }\n.recent-average-label { fill: #624781; font: 12px Manrope, system-ui, sans-serif; }\n.score-dot { fill: #346e86; stroke: #fffdfa; stroke-width: 2; cursor: pointer; }\n.distribution-bar { fill: #346e86; }\n.point-detail { min-height: 20px; margin: 8px 0 0; color: #50483f; font-size: 14px; line-height: 20px; }\n.table-wrap { overflow-x: auto; }\ntable { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }\nth { color: #645a4f; font-weight: 600; text-align: left; }\ntd, th { padding: 12px 8px; border-bottom: 1px solid #e7dfd5; }\ntd:nth-child(2), td:nth-child(3) { font-variant-numeric: tabular-nums; }\n.delete-prompt { display: block; margin-bottom: 8px; }\ntd button { margin: 2px 4px 2px 0; padding: 4px 8px; }\n.empty-history { margin: 0; padding: 24px; border-radius: 8px; background: #f2eee8; color: #645a4f; }\n.pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; font-size: 14px; }\n.backup-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }\n.clear-data { margin-top: 24px; }\n.clear-open, .clear-confirm { color: #8c3f2e; border-color: #a85d4d; }\n.clear-confirmation { margin-top: 12px; padding: 16px; border: 1px solid #d8b4aa; border-radius: 8px; background: #fff8f5; }\n.clear-confirmation p { margin: 0; }\n.clear-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }\n.clear-error { color: #8c3f2e; margin-top: 12px !important; }\n.import-label { display: inline-flex; align-items: center; position: relative; cursor: pointer; border: 1px solid #b9aa97; border-radius: 8px; background: #fffdfa; padding: 8px 12px; font-size: 14px; line-height: 20px; }\n.import-label input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }\n@media (max-width: 600px) {\n  .panel-header { padding: 16px; }\n  .content { padding: 16px 16px 32px; gap: 16px; }\n  section { padding: 16px; }\n  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .metric { padding: 12px; }\n  .metric strong { font-size: 18px; line-height: 28px; }\n  thead { display: none; }\n  tr { display: grid; padding: 12px 0; border-bottom: 1px solid #e7dfd5; }\n  td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; text-align: right; }\n  td::before { content: attr(data-label); color: #645a4f; text-align: left; }\n  td:last-child { flex-wrap: wrap; }\n  .pagination { gap: 8px; }\n}\n\n.tabs { display: flex; gap: 8px; padding: 12px 20px; }\n.tabs [aria-selected="true"] { font-weight: 700; text-decoration: underline; }\n.rating-axis { overflow-x: auto; margin-top: 12px; padding-bottom: 8px; }\n.rating-bands { display: grid; grid-template-columns: repeat(12, minmax(64px, 1fr)); width: 100%; min-width: 768px; margin: 0; padding: 0; list-style: none; border: 1px solid #d8cbbb; border-radius: 8px; overflow: hidden; }\n.rating-bands li { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 8px 4px; background: #fffdfa; border-right: 1px solid #d8cbbb; text-align: center; }\n.rating-bands li:last-child { border-right: 0; }\n.rating-bands strong { font-size: 14px; }\n.rating-bands small { display: flex; flex-direction: column; font-size: 10px; line-height: 1.3; white-space: nowrap; color: #645a4f; }\n.rating-bands .current-band { color: #245d46; background: #e6f1eb; box-shadow: inset 0 -4px #245d46; }\n.rating-current { font-size: 10px; font-weight: 700; }\n.achievement { padding: 12px 0; border-bottom: 1px solid #ddd; }\n.achievement p { margin: 4px 0; }\n.achievement progress { max-width: 70%; }\n.toast { position: fixed; top: 16px; right: 16px; z-index: 100000; box-sizing: border-box; width: min(280px, calc(100vw - 32px)); padding: 16px 24px; background: #fffdfa; border: 2px solid #716353; border-radius: 8px; box-shadow: 0 8px 24px rgb(24 19 13 / 25%); color: #3d3329; pointer-events: none; animation: toast-enter 500ms cubic-bezier(.22, 1, .36, 1) both; }\n.toast-title { display: block; color: #245d46; font-size: 12px; font-weight: 700; letter-spacing: .08em; }\n.toast-text { display: block; margin-top: 4px; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }\n.toast-description { display: block; margin-top: 8px; font-size: 14px; line-height: 1.4; color: #61574d; overflow-wrap: anywhere; }\n.toast.toast-exit { animation: toast-exit 500ms cubic-bezier(.22, 1, .36, 1) both; }\n@keyframes toast-enter { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: translateY(0); } }\n@keyframes toast-exit { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-16px); } }\n@media (prefers-reduced-motion: reduce) {\n  @keyframes toast-enter { from { opacity: 0; } to { opacity: 1; } }\n  @keyframes toast-exit { from { opacity: 1; } to { opacity: 0; } }\n}\n';
 
   // src/charts.js
   var SVG_NS = "http://www.w3.org/2000/svg";
@@ -996,7 +1011,7 @@
     <div class="entry">
       <button class="open-button" type="button">我的战绩</button>
       <span class="rating-badge">未评级</span><span class="entry-status" role="status">等待新局</span>
-      <div class="toast" role="status" aria-live="polite" aria-atomic="true" hidden><span class="toast-title"></span><strong class="toast-text"></strong></div>
+      <div class="toast" role="status" aria-live="polite" aria-atomic="true" hidden><span class="toast-title"></span><strong class="toast-text"></strong><span class="toast-description" hidden></span></div>
     </div>
     <div class="overlay" hidden>
       <div class="backdrop"></div>
@@ -1007,7 +1022,7 @@
         </header>
         <div class="tabs" role="tablist" aria-label="面板页签"><button type="button" role="tab" aria-selected="true" data-tab="records">战绩</button><button type="button" role="tab" aria-selected="false" data-tab="achievements">成就</button></div>
         <div class="content"><div class="records-view" role="tabpanel">
-          <section><h3>近期评级</h3><p class="rating-summary"></p><details><summary>查看评级标准</summary><div class="rating-bands"></div></details></section>
+          <section><h3>近期评级</h3><p class="rating-summary"></p><details><summary>查看评级标准</summary><p class="scope-note">12 档等宽展示；数字为近 20 局均分的实际区间。</p><div class="rating-axis"><ol class="rating-bands"></ol></div></details></section>
           <p class="message" role="status" hidden></p>
           <section aria-labelledby="overview-heading">
             <h3 id="overview-heading">全量概览</h3>
@@ -1089,8 +1104,8 @@
       message.textContent = text;
       message.classList.toggle("error", isError);
     }
-    function queueToast(title, text) {
-      toastQueue.push({ title, text });
+    function queueToast(title, text, description = "") {
+      toastQueue.push({ title, text, description });
       if (toastTimer) return;
       const epoch = toastEpoch;
       const next = () => {
@@ -1103,6 +1118,9 @@
         const item = toastQueue.shift();
         toast.querySelector(".toast-title").textContent = item.title;
         toast.querySelector(".toast-text").textContent = item.text;
+        const description2 = toast.querySelector(".toast-description");
+        description2.textContent = item.description;
+        description2.hidden = !item.description;
         toast.classList.remove("toast-exit");
         toast.hidden = false;
         toastTimer = setTimeout(() => {
@@ -1115,8 +1133,8 @@
       };
       next();
     }
-    function showToast(name) {
-      queueToast("成就解锁", name);
+    function showToast(achievement) {
+      queueToast("成就解锁", achievement.name, achievement.description);
     }
     function renderRatingAndAchievements() {
       const rating = calculateRating(records);
@@ -1126,9 +1144,27 @@
       const bands = find(".rating-bands");
       bands.replaceChildren();
       for (const band of RATING_BANDS) {
-        const item = document.createElement("span");
-        item.textContent = `${band.grade}: ${integer.format(band.min)}–${band.max == null || !Number.isFinite(band.max) ? "∞" : integer.format(band.max)}`;
-        if (band.grade === rating.grade) item.className = "current-band";
+        const item = document.createElement("li");
+        const grade = document.createElement("strong");
+        grade.textContent = band.grade;
+        const range = document.createElement("small");
+        const lower = document.createElement("span");
+        lower.textContent = `≥${integer.format(band.min)}`;
+        range.append(lower);
+        if (band.max != null) {
+          const upper = document.createElement("span");
+          upper.textContent = `<${integer.format(band.max)}`;
+          range.append(upper);
+        }
+        item.append(grade, range);
+        if (band.grade === rating.grade) {
+          item.className = "current-band";
+          item.setAttribute("aria-current", "true");
+          const current = document.createElement("span");
+          current.className = "rating-current";
+          current.textContent = "当前";
+          item.append(current);
+        }
         bands.append(item);
       }
       const view = find(".achievements-view");
@@ -1156,7 +1192,8 @@
             progress.max = achievement.target;
             progress.value = Math.min(achievement.current, achievement.target);
             progress.setAttribute("aria-label", `${achievement.name}进度`);
-            item.append(progress, document.createTextNode(` ${integer.format(achievement.current)} / ${integer.format(achievement.target)}`));
+            const amount = `${achievement.currentIsLowerBound ? "≥" : ""}${integer.format(achievement.current)}`;
+            item.append(progress, document.createTextNode(` ${amount} / ${integer.format(achievement.target)}`));
           }
           section.append(item);
         }
@@ -1503,7 +1540,7 @@
         if (change.record || change.status === "invalidated" || change.unlocked?.length) panel.refresh();
         for (const id of change.unlocked ?? []) {
           const achievement = ACHIEVEMENTS.find((item) => item.id === id);
-          if (achievement) panel.showToast(achievement.name);
+          if (achievement) panel.showToast(achievement);
         }
       }
       function activateTracking() {

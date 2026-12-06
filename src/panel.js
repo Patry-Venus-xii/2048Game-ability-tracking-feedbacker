@@ -42,7 +42,7 @@ export function createPanel(storage, onRetry, onClear) {
     <div class="entry">
       <button class="open-button" type="button">我的战绩</button>
       <span class="rating-badge">未评级</span><span class="entry-status" role="status">等待新局</span>
-      <div class="toast" role="status" aria-live="polite" aria-atomic="true" hidden><span class="toast-title"></span><strong class="toast-text"></strong></div>
+      <div class="toast" role="status" aria-live="polite" aria-atomic="true" hidden><span class="toast-title"></span><strong class="toast-text"></strong><span class="toast-description" hidden></span></div>
     </div>
     <div class="overlay" hidden>
       <div class="backdrop"></div>
@@ -53,7 +53,7 @@ export function createPanel(storage, onRetry, onClear) {
         </header>
         <div class="tabs" role="tablist" aria-label="面板页签"><button type="button" role="tab" aria-selected="true" data-tab="records">战绩</button><button type="button" role="tab" aria-selected="false" data-tab="achievements">成就</button></div>
         <div class="content"><div class="records-view" role="tabpanel">
-          <section><h3>近期评级</h3><p class="rating-summary"></p><details><summary>查看评级标准</summary><div class="rating-bands"></div></details></section>
+          <section><h3>近期评级</h3><p class="rating-summary"></p><details><summary>查看评级标准</summary><p class="scope-note">12 档等宽展示；数字为近 20 局均分的实际区间。</p><div class="rating-axis"><ol class="rating-bands"></ol></div></details></section>
           <p class="message" role="status" hidden></p>
           <section aria-labelledby="overview-heading">
             <h3 id="overview-heading">全量概览</h3>
@@ -141,8 +141,8 @@ export function createPanel(storage, onRetry, onClear) {
     message.classList.toggle('error', isError);
   }
 
-  function queueToast(title, text) {
-    toastQueue.push({ title, text });
+  function queueToast(title, text, description = '') {
+    toastQueue.push({ title, text, description });
     if (toastTimer) return;
     const epoch = toastEpoch;
     const next = () => {
@@ -151,6 +151,9 @@ export function createPanel(storage, onRetry, onClear) {
       const item = toastQueue.shift();
       toast.querySelector('.toast-title').textContent = item.title;
       toast.querySelector('.toast-text').textContent = item.text;
+      const description = toast.querySelector('.toast-description');
+      description.textContent = item.description;
+      description.hidden = !item.description;
       toast.classList.remove('toast-exit');
       toast.hidden = false;
       toastTimer = setTimeout(() => {
@@ -164,7 +167,9 @@ export function createPanel(storage, onRetry, onClear) {
     next();
   }
 
-  function showToast(name) { queueToast('成就解锁', name); }
+  function showToast(achievement) {
+    queueToast('成就解锁', achievement.name, achievement.description);
+  }
 
   function renderRatingAndAchievements() {
     const rating = calculateRating(records);
@@ -176,9 +181,27 @@ export function createPanel(storage, onRetry, onClear) {
     const bands = find('.rating-bands');
     bands.replaceChildren();
     for (const band of RATING_BANDS) {
-      const item = document.createElement('span');
-      item.textContent = `${band.grade}: ${integer.format(band.min)}–${band.max == null || !Number.isFinite(band.max) ? '∞' : integer.format(band.max)}`;
-      if (band.grade === rating.grade) item.className = 'current-band';
+      const item = document.createElement('li');
+      const grade = document.createElement('strong');
+      grade.textContent = band.grade;
+      const range = document.createElement('small');
+      const lower = document.createElement('span');
+      lower.textContent = `≥${integer.format(band.min)}`;
+      range.append(lower);
+      if (band.max != null) {
+        const upper = document.createElement('span');
+        upper.textContent = `<${integer.format(band.max)}`;
+        range.append(upper);
+      }
+      item.append(grade, range);
+      if (band.grade === rating.grade) {
+        item.className = 'current-band';
+        item.setAttribute('aria-current', 'true');
+        const current = document.createElement('span');
+        current.className = 'rating-current';
+        current.textContent = '当前';
+        item.append(current);
+      }
       bands.append(item);
     }
     const view = find('.achievements-view');
@@ -197,7 +220,9 @@ export function createPanel(storage, onRetry, onClear) {
         }
         if (typeof achievement.target === 'number' && typeof achievement.current === 'number') {
           const progress = document.createElement('progress'); progress.max = achievement.target; progress.value = Math.min(achievement.current, achievement.target);
-          progress.setAttribute('aria-label', `${achievement.name}进度`); item.append(progress, document.createTextNode(` ${integer.format(achievement.current)} / ${integer.format(achievement.target)}`));
+          progress.setAttribute('aria-label', `${achievement.name}进度`);
+          const amount = `${achievement.currentIsLowerBound ? '≥' : ''}${integer.format(achievement.current)}`;
+          item.append(progress, document.createTextNode(` ${amount} / ${integer.format(achievement.target)}`));
         }
         section.append(item);
       }
