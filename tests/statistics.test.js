@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateStatistics } from '../src/statistics.js';
+import { calculateStatistics, calculateRating, RATING_BANDS } from '../src/statistics.js';
 
 function record(id, score, maxTile, day = 1) {
-  return { id, score, maxTile, endedAt: `2026-12-${String(day).padStart(2, '0')}T12:00:00.000Z` };
+  return { id, score, maxTile, qualified: true,
+    endedAt: `2026-12-${String(day).padStart(2, '0')}T12:00:00.000Z` };
 }
 
 test('calculates the specified four-game example from the same ordered records', () => {
@@ -43,6 +44,7 @@ function sequentialRecords(count) {
     id: `game-${String(index).padStart(3, '0')}`,
     score: index + 1,
     maxTile: 2,
+    qualified: true,
     endedAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString()
   }));
 }
@@ -59,6 +61,49 @@ test('recent average uses up to 100 latest games and trend has no moving average
   assert.equal(result.average, 51);
   assert.equal(result.recent100Average, 51.5);
   assert.equal(result.trend.slice(-100)[0].index, 2);
+});
+
+test('legacy and ineligible records are excluded from statistics', () => {
+  const eligible = record('eligible', 100, 512);
+  const legacy = { ...record('legacy', 999999, 16384) };
+  delete legacy.qualified;
+  const ineligible = { ...record('ineligible', 999999, 16384), qualified: false };
+  const result = calculateStatistics([legacy, ineligible, eligible]);
+  assert.equal(result.count, 1);
+  assert.equal(result.bestScore, 100);
+  assert.deepEqual(result.history.map((item) => item.id), ['eligible']);
+});
+
+test('rating waits for 20 eligible records, then uses the latest 20 by time and ID', () => {
+  assert.deepEqual(calculateRating([]), { grade: null, average: null, sampleCount: 0, rated: false });
+  assert.equal(calculateRating(sequentialRecords(19)).rated, false);
+  const twenty = sequentialRecords(20).map((item) => ({ ...item, score: 2000 }));
+  assert.deepEqual(calculateRating(twenty), { grade: 'C', average: 2000, sampleCount: 20, rated: true });
+  const older = { ...record('older', 1000000, 2), endedAt: '2025-01-01T00:00:00.000Z' };
+  assert.equal(calculateRating([...twenty, older]).average, 2000);
+  const tied = sequentialRecords(21).map((item) => ({ ...item, endedAt: '2026-01-01T00:00:00.000Z', score: 2000 }));
+  tied[0].score = 1000000;
+  assert.equal(calculateRating(tied.reverse()).average, 2000);
+  assert.equal(calculateRating([...twenty, { ...older, qualified: false }]).sampleCount, 20);
+});
+
+test('all 12 rating bands use unrounded left-inclusive thresholds', () => {
+  assert.equal(RATING_BANDS.length, 12);
+  const records = sequentialRecords(20);
+  for (const band of RATING_BANDS) {
+    const at = records.map((item) => ({ ...item, score: band.min }));
+    assert.equal(calculateRating(at).grade, band.grade, `at ${band.min}`);
+    if (band.min > 0) {
+      const below = records.map((item) => ({ ...item, score: band.min }));
+      below[0].score -= 1;
+      assert.notEqual(calculateRating(below).grade, band.grade, `below ${band.min}`);
+      assert.equal(calculateRating(below).average, band.min - 0.05);
+    }
+    if (band.max != null) {
+      const beyond = records.map((item) => ({ ...item, score: band.max }));
+      assert.notEqual(calculateRating(beyond).grade, band.grade, `after ${band.max}`);
+    }
+  }
 });
 
 test('recent average recalculates after adding or deleting results and stays zero for zero scores', () => {

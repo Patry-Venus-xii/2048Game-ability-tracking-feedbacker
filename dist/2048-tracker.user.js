@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         2048 游戏能力追踪反馈器
 // @namespace    https://play2048.co/
-// @version      0.3.0
-// @description  自动记录正常结束的 2048 对局并在本地展示统计
+// @version      1.2.0
+// @description  记录合格 2048 对局，展示统计、评级与成就
 // @match        https://play2048.co/
+// @match        https://play2048.co/classic
 // @run-at       document-end
 // @sandbox      raw
 // @noframes
@@ -19,12 +20,40 @@
   var RECORD_PREFIX = "record:";
   var TRACKING_KEY = "tracking:current";
   var RECORD_FIELDS = ["id", "source", "endedAt", "score", "maxTile"];
+  var UNLOCKS_KEY = "achievements:unlocked";
+  var INVALIDATED_KEY = "records:invalidated";
+  var RESET_KEY = "reset:pending";
+  var REALTIME_ACHIEVEMENTS = /* @__PURE__ */ new Set([
+    "three-1024",
+    "under-20000",
+    "nine-escapes",
+    "double-2048",
+    "straight-four",
+    "tile-512",
+    "tile-1024",
+    "tile-2048",
+    "tile-4096",
+    "tile-8192",
+    "tile-16384"
+  ]);
   function plainObject(value) {
     return value !== null && typeof value === "object" && !Array.isArray(value);
   }
   function validateRecord(record) {
-    if (!plainObject(record) || Object.keys(record).sort().join(",") !== [...RECORD_FIELDS].sort().join(",")) {
+    const keys = plainObject(record) ? Object.keys(record).sort().join(",") : "";
+    const legacy = [...RECORD_FIELDS].sort().join(",");
+    const current = [...RECORD_FIELDS, "qualified", "evidence"].sort().join(",");
+    if (keys !== legacy && keys !== current) {
       throw new Error("战绩字段不完整或包含未知字段");
+    }
+    if (keys === current && (record.qualified !== true || !plainObject(record.evidence))) {
+      throw new Error("有效战绩缺少资格或过程证据");
+    }
+    if (keys === current) {
+      const { terminalBoard, firstFullBoardNoMoves, operationAchievements } = record.evidence;
+      if (Object.keys(record.evidence).sort().join(",") !== "firstFullBoardNoMoves,operationAchievements,terminalBoard" || !Array.isArray(terminalBoard) || terminalBoard.length !== 4 || !terminalBoard.every((row) => Array.isArray(row) && row.length === 4 && row.every((tile) => tile === null || Number.isSafeInteger(tile) && tile >= 2 && Number.isInteger(Math.log2(tile)))) || typeof firstFullBoardNoMoves !== "boolean" || !Array.isArray(operationAchievements) || !operationAchievements.every((id) => REALTIME_ACHIEVEMENTS.has(id))) {
+        throw new Error("有效战绩的过程证据无效");
+      }
     }
     if (typeof record.id !== "string" || record.id.length === 0 || record.id.length > 200) {
       throw new Error("战绩 ID 必须是非空字符串");
@@ -42,7 +71,8 @@
     return record;
   }
   function sameRecord(a, b) {
-    return RECORD_FIELDS.every((field) => a[field] === b[field]);
+    const canonical = (value) => Array.isArray(value) ? value.map(canonical) : plainObject(value) ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])])) : value;
+    return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
   }
   function parseBackup(text) {
     let data;
@@ -51,32 +81,60 @@
     } catch {
       throw new Error("备份不是有效的 JSON");
     }
-    if (!plainObject(data) || Object.keys(data).sort().join(",") !== "records,schemaVersion" || data.schemaVersion !== 1 || !Array.isArray(data.records)) {
+    if (!plainObject(data) || !Array.isArray(data.records) || !(data.schemaVersion === 1 && Object.keys(data).sort().join(",") === "records,schemaVersion") && !(data.schemaVersion === 2 && Object.keys(data).sort().join(",") === "invalidated,records,schemaVersion,unlocks" && Array.isArray(data.unlocks) && data.unlocks.every((id) => REALTIME_ACHIEVEMENTS.has(id)) && Array.isArray(data.invalidated) && data.invalidated.every((id) => typeof id === "string" && id.length > 0))) {
       throw new Error("备份格式或版本不受支持");
     }
     data.records.forEach((record, index) => {
       try {
         validateRecord(record);
+        if (data.schemaVersion === 1 && record.qualified === true) {
+          throw new Error("旧版备份不能包含资格证明");
+        }
       } catch (error) {
         throw new Error(`第 ${index + 1} 条战绩无效：${error.message}`);
       }
     });
-    return data.records;
+    if (data.schemaVersion === 2) {
+      const unlocks = new Set(data.unlocks);
+      for (const record of data.records) {
+        if (record.qualified === true && record.evidence.operationAchievements.some((id) => !unlocks.has(id))) {
+          throw new Error("备份缺少已记录的实时解锁");
+        }
+      }
+    }
+    return data;
   }
   function createStorage(api) {
+    function hasPendingClear() {
+      return api.getValue(RESET_KEY, null) !== null;
+    }
+    function ensureReady() {
+      if (hasPendingClear()) throw new Error("数据清除未完成，请重试清除");
+    }
+    function clearAllData() {
+      if (!hasPendingClear()) api.setValue(RESET_KEY, true);
+      const keys = api.listValues().filter((key) => key.startsWith(RECORD_PREFIX) || key === TRACKING_KEY || key === UNLOCKS_KEY || key === INVALIDATED_KEY);
+      for (const key of keys) api.deleteValue(key);
+      api.deleteValue(RESET_KEY);
+    }
     function getRecord(id) {
+      ensureReady();
       const value = api.getValue(`${RECORD_PREFIX}${id}`, null);
       return value === null ? null : validateRecord(value);
     }
     function listRecords() {
+      ensureReady();
+      const invalidated = new Set(getInvalidated());
       return api.listValues().filter((key) => key.startsWith(RECORD_PREFIX)).map((key) => {
         const record = validateRecord(api.getValue(key, null));
         if (key !== `${RECORD_PREFIX}${record.id}`) throw new Error("战绩存储键与 ID 不一致");
         return record;
-      });
+      }).filter((record) => !invalidated.has(record.id));
     }
     function putRecord(record) {
+      ensureReady();
       validateRecord(record);
+      if (getInvalidated().includes(record.id)) return false;
       const existing = getRecord(record.id);
       if (existing) {
         if (!sameRecord(existing, record)) throw new Error("战绩 ID 冲突");
@@ -86,10 +144,28 @@
       return true;
     }
     function importBackup(text) {
-      const records = parseBackup(text);
+      ensureReady();
+      const backup = parseBackup(text);
+      const records = backup.records;
       const report = { added: 0, skipped: 0, conflicts: 0, incomplete: false, error: null };
       const seen = /* @__PURE__ */ new Map();
+      if (backup.schemaVersion === 2) {
+        try {
+          setInvalidated([.../* @__PURE__ */ new Set([...getInvalidated(), ...backup.invalidated])]);
+          const unlocks = new Set(getUnlocks());
+          for (const id of backup.unlocks) unlocks.add(id);
+          setUnlocks([...unlocks]);
+        } catch (error) {
+          report.incomplete = true;
+          report.error = error.message;
+          return report;
+        }
+      }
       for (const record of records) {
+        if (getInvalidated().includes(record.id)) {
+          report.skipped++;
+          continue;
+        }
         const prior = seen.get(record.id);
         if (prior) {
           if (sameRecord(prior, record)) report.skipped++;
@@ -114,185 +190,71 @@
       }
       return report;
     }
+    function getUnlocks() {
+      ensureReady();
+      const value = api.getValue(UNLOCKS_KEY, []);
+      if (!Array.isArray(value) || !value.every((id) => REALTIME_ACHIEVEMENTS.has(id))) {
+        throw new Error("成就存储无效");
+      }
+      return value;
+    }
+    function setUnlocks(ids) {
+      ensureReady();
+      if (!Array.isArray(ids) || !ids.every((id) => REALTIME_ACHIEVEMENTS.has(id))) {
+        throw new Error("成就数据无效");
+      }
+      api.setValue(UNLOCKS_KEY, [...new Set(ids)]);
+    }
+    function getInvalidated() {
+      ensureReady();
+      const value = api.getValue(INVALIDATED_KEY, []);
+      if (!Array.isArray(value) || !value.every((id) => typeof id === "string" && id.length > 0)) {
+        throw new Error("失格记录无效");
+      }
+      return value;
+    }
+    function setInvalidated(ids) {
+      ensureReady();
+      api.setValue(INVALIDATED_KEY, [...new Set(ids)]);
+    }
+    function invalidateRecord(id) {
+      ensureReady();
+      if (typeof id !== "string" || !id) throw new Error("战绩 ID 无效");
+      setInvalidated([...getInvalidated(), id]);
+    }
     return {
+      hasPendingClear,
+      clearAllData,
       getRecord,
       listRecords,
       putRecord,
+      getUnlocks,
+      setUnlocks,
+      getInvalidated,
+      invalidateRecord,
       deleteRecord(id) {
+        ensureReady();
         api.deleteValue(`${RECORD_PREFIX}${id}`);
       },
       getTrackingState() {
+        ensureReady();
         return api.getValue(TRACKING_KEY, null);
       },
       setTrackingState(state) {
+        ensureReady();
         api.setValue(TRACKING_KEY, state);
       },
       exportBackup() {
-        return JSON.stringify({ schemaVersion: 1, records: listRecords().sort((a, b) => Date.parse(a.endedAt) - Date.parse(b.endedAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) }, null, 2);
+        return JSON.stringify({
+          schemaVersion: 2,
+          records: listRecords().sort((a, b) => Date.parse(a.endedAt) - Date.parse(b.endedAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+          unlocks: getUnlocks(),
+          invalidated: getInvalidated()
+        }, null, 2);
       },
       importBackup
     };
   }
-
-  // src/tracker.js
-  function validSnapshot(snapshot) {
-    return snapshot && ["playing", "won", "over"].includes(snapshot.kind) && typeof snapshot.siteGameId === "string" && snapshot.siteGameId.length > 0 && Number.isSafeInteger(snapshot.score) && snapshot.score >= 0 && Number.isSafeInteger(snapshot.maxTile) && snapshot.maxTile >= 2 && Number.isInteger(Math.log2(snapshot.maxTile)) && typeof snapshot.fingerprint === "string" && snapshot.fingerprint.length > 0;
-  }
-  function createTracker(storage, options = {}) {
-    const makeId = options.makeId ?? (() => crypto.randomUUID());
-    const now = options.now ?? (() => (/* @__PURE__ */ new Date()).toISOString());
-    const notify = options.onChange ?? (() => {
-    });
-    let state = storage.getTrackingState();
-    let firstObservation = true;
-    let status = "waiting";
-    if (state !== null && (!state || typeof state !== "object" || !["active", "pending", "saved", "reviving"].includes(state.stage) || typeof state.id !== "string" || typeof state.siteGameId !== "string")) {
-      throw new Error("临时跟踪状态无效");
-    }
-    function setStatus(next, record = null) {
-      status = next;
-      notify({ status, record });
-    }
-    function persist(next) {
-      storage.setTrackingState(next);
-      state = next;
-    }
-    function start(snapshot) {
-      const next = {
-        stage: "active",
-        id: makeId(),
-        siteGameId: snapshot.siteGameId,
-        fingerprint: snapshot.fingerprint,
-        score: snapshot.score,
-        maxTile: snapshot.maxTile
-      };
-      persist(next);
-      setStatus("tracking");
-    }
-    function finishPending() {
-      const record = state.record;
-      try {
-        storage.setTrackingState(state);
-        const existing = storage.getRecord(state.id);
-        if (existing && (existing.score !== record.score || existing.maxTile !== record.maxTile || existing.endedAt !== record.endedAt || existing.source !== record.source)) {
-          throw new Error("已有相同 ID 的不同战绩");
-        }
-        if (!existing) storage.putRecord(record);
-        const { record: _pendingRecord, ...tracked } = state;
-        persist({ ...tracked, stage: "saved" });
-        setStatus("saved", record);
-        return true;
-      } catch {
-        setStatus("save-error");
-        return false;
-      }
-    }
-    function finishReviving() {
-      try {
-        storage.setTrackingState(state);
-        storage.deleteRecord(state.id);
-        persist({ ...state, stage: "active" });
-        setStatus("tracking");
-        return true;
-      } catch {
-        setStatus("save-error");
-        return false;
-      }
-    }
-    function observe(snapshot) {
-      if (!validSnapshot(snapshot)) {
-        setStatus("read-error");
-        return status;
-      }
-      try {
-        if (state?.stage === "pending" && !finishPending()) return status;
-        if (state?.stage === "reviving" && !finishReviving()) return status;
-        if (firstObservation && state?.stage === "active") {
-          let existing;
-          try {
-            existing = storage.getRecord(state.id);
-          } catch {
-            setStatus("read-error");
-            return status;
-          }
-          if (existing) persist({ ...state, stage: "saved" });
-        }
-        if (firstObservation) {
-          firstObservation = false;
-          if (state && state.siteGameId !== snapshot.siteGameId) state = null;
-        }
-        if (state && state.siteGameId !== snapshot.siteGameId) state = null;
-        if (!state) {
-          if (snapshot.kind === "over") {
-            setStatus("waiting");
-          } else {
-            start(snapshot);
-          }
-          return status;
-        }
-        if (state.stage === "saved") {
-          if (snapshot.kind === "over") {
-            setStatus("saved");
-          } else {
-            state = {
-              ...state,
-              stage: "reviving",
-              fingerprint: snapshot.fingerprint,
-              score: snapshot.score,
-              maxTile: snapshot.maxTile
-            };
-            finishReviving();
-          }
-          return status;
-        }
-        if (snapshot.kind === "over") {
-          const record = {
-            id: state.id,
-            source: SOURCE,
-            endedAt: now(),
-            score: snapshot.score,
-            maxTile: snapshot.maxTile
-          };
-          state = {
-            ...state,
-            stage: "pending",
-            fingerprint: snapshot.fingerprint,
-            score: snapshot.score,
-            maxTile: snapshot.maxTile,
-            record
-          };
-          finishPending();
-          return status;
-        }
-        if (state.fingerprint !== snapshot.fingerprint || state.score !== snapshot.score || state.maxTile !== snapshot.maxTile) {
-          persist({
-            ...state,
-            fingerprint: snapshot.fingerprint,
-            score: snapshot.score,
-            maxTile: snapshot.maxTile
-          });
-        }
-        setStatus("tracking");
-      } catch {
-        setStatus("save-error");
-      }
-      return status;
-    }
-    return {
-      observe,
-      retry() {
-        if (state?.stage === "pending") finishPending();
-        if (state?.stage === "reviving") finishReviving();
-        return status;
-      },
-      getStatus() {
-        return status;
-      }
-    };
-  }
-
-  // src/styles.css
-  var styles_default = ':host { display: block; align-self: center; width: min(100%, 492px); padding: 0 12px; margin: 8px 0 0; font-family: Manrope, system-ui, sans-serif; color: #29231d; user-select: text; }\n* { box-sizing: border-box; }\nbutton, input { font: inherit; }\nbutton { cursor: pointer; border: 1px solid #b9aa97; border-radius: 8px; background: #fffdfa; color: #29231d; padding: 8px 12px; font-size: 14px; line-height: 20px; }\nbutton:hover, .import-label:hover { background: #efe8dc; }\nbutton:active, .import-label:active { transform: scale(.98); }\nbutton:focus-visible, input:focus-visible, svg:focus-visible, .import-label:focus-within { outline: 3px solid #346e86; outline-offset: 2px; }\nbutton:disabled { opacity: .45; cursor: default; }\nbutton:disabled:hover { background: #fffdfa; }\n[hidden] { display: none !important; }\n.entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; font-size: 14px; line-height: 20px; }\n.open-button { border-color: #716353; background: #635548; color: #fff; font-weight: 600; }\n.open-button:hover { background: #4b4036; }\n.entry-status { color: #61574d; }\n.toast { flex-basis: 100%; color: #245d46; }\n.overlay { position: fixed; inset: 0; z-index: 99999; display: flex; justify-content: flex-end; }\n.backdrop { position: absolute; inset: 0; background: rgb(20 17 14 / 48%); }\n.sheet { position: relative; width: min(880px, 100vw); height: 100dvh; overflow: auto; overscroll-behavior: contain; background: #faf8f4; box-shadow: -8px 0 32px rgb(24 19 13 / 18%); }\n.panel-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 24px 32px; background: #fffdfa; border-bottom: 1px solid #ddd2c3; }\n.eyebrow { margin: 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .08em; color: #6c6256; }\nh2 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; text-wrap: balance; }\nh3 { margin: 0 0 16px; font-size: 18px; line-height: 28px; font-weight: 700; text-wrap: balance; }\np { text-wrap: pretty; }\n.panel-status { margin: 8px 0 0; color: #61574d; font-size: 14px; line-height: 20px; }\n.panel-status button { padding: 4px 8px; }\n.content { display: grid; gap: 24px; padding: 24px 32px 48px; }\nsection { padding: 24px; border: 1px solid #e1d8cd; border-radius: 12px; background: #fffdfa; }\n.message { margin: 0; padding: 12px 16px; border-radius: 8px; background: #e9f2ed; color: #245d46; font-size: 14px; line-height: 20px; }\n.message.error { background: #f8e9e5; color: #8c3f2e; }\n.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }\n.metric { min-width: 0; padding: 16px; border-radius: 8px; background: #f2eee8; }\n.metric span { display: block; color: #645a4f; font-size: 12px; line-height: 16px; }\n.metric strong { display: block; margin-top: 8px; overflow-wrap: anywhere; font-size: 20px; line-height: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.metric-average strong { white-space: nowrap; overflow-wrap: normal; }\n.scope-note, .chart-note { margin: 12px 0 0; color: #645a4f; font-size: 14px; line-height: 20px; }\n.section-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }\n.section-heading h3 { margin-bottom: 0; }\n.segmented { display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: #f2eee8; }\n.segmented button { border: 0; background: transparent; }\n.segmented button[aria-pressed="true"] { background: #fffdfa; box-shadow: 0 1px 3px rgb(24 19 13 / 12%); }\n.legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 4px; color: #645a4f; font-size: 12px; line-height: 16px; }\n.legend span { display: flex; align-items: center; gap: 8px; }\n.legend i { display: inline-block; flex: none; width: 24px; height: 0; }\n.legend-score { border-top: 3px solid #346e86; }\n.legend-global-average { border-top: 3px dashed #bb7245; }\n.legend-recent-average { border-top: 3px dotted #8063a1; }\n.chart { width: 100%; min-height: 80px; color: #645a4f; font-size: 14px; line-height: 20px; }\n.chart svg { display: block; width: 100%; height: auto; overflow: visible; }\n.grid-line { stroke: #ded6cb; stroke-width: 1; }\n.axis-label, .bar-label, .bar-count { fill: #645a4f; font: 12px Manrope, system-ui, sans-serif; }\n.score-line { fill: none; stroke: #346e86; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }\n.global-average-line, .shared-average-line { stroke: #bb7245; stroke-width: 2.5; stroke-dasharray: 6 5; }\n.recent-average-line { stroke: #8063a1; stroke-width: 2.5; stroke-dasharray: 2 5; }\n.global-average-label { fill: #8c4e2b; font: 12px Manrope, system-ui, sans-serif; }\n.recent-average-label { fill: #624781; font: 12px Manrope, system-ui, sans-serif; }\n.score-dot { fill: #346e86; stroke: #fffdfa; stroke-width: 2; cursor: pointer; }\n.distribution-bar { fill: #346e86; }\n.point-detail { min-height: 20px; margin: 8px 0 0; color: #50483f; font-size: 14px; line-height: 20px; }\n.table-wrap { overflow-x: auto; }\ntable { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }\nth { color: #645a4f; font-weight: 600; text-align: left; }\ntd, th { padding: 12px 8px; border-bottom: 1px solid #e7dfd5; }\ntd:nth-child(2), td:nth-child(3) { font-variant-numeric: tabular-nums; }\n.delete-prompt { display: block; margin-bottom: 8px; }\ntd button { margin: 2px 4px 2px 0; padding: 4px 8px; }\n.empty-history { margin: 0; padding: 24px; border-radius: 8px; background: #f2eee8; color: #645a4f; }\n.pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; font-size: 14px; }\n.backup-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }\n.import-label { display: inline-flex; align-items: center; position: relative; cursor: pointer; border: 1px solid #b9aa97; border-radius: 8px; background: #fffdfa; padding: 8px 12px; font-size: 14px; line-height: 20px; }\n.import-label input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }\n@media (max-width: 600px) {\n  .panel-header { padding: 16px; }\n  .content { padding: 16px 16px 32px; gap: 16px; }\n  section { padding: 16px; }\n  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .metric { padding: 12px; }\n  .metric strong { font-size: 18px; line-height: 28px; }\n  thead { display: none; }\n  tr { display: grid; padding: 12px 0; border-bottom: 1px solid #e7dfd5; }\n  td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; text-align: right; }\n  td::before { content: attr(data-label); color: #645a4f; text-align: left; }\n  td:last-child { flex-wrap: wrap; }\n  .pagination { gap: 8px; }\n}\n';
 
   // src/statistics.js
   function byEndTime(a, b) {
@@ -301,7 +263,7 @@
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   }
   function calculateStatistics(records) {
-    const ordered = [...records].sort(byEndTime);
+    const ordered = records.filter((record) => record.qualified === true).sort(byEndTime);
     const count = ordered.length;
     const totalScore = ordered.reduce((sum, record) => sum + record.score, 0);
     const recentRecords = ordered.slice(-100);
@@ -336,6 +298,486 @@
       history: ordered.reverse()
     };
   }
+  var RATING_BANDS = Object.freeze([
+    { grade: "C−", min: 0, max: 2e3 },
+    { grade: "C", min: 2e3, max: 5e3 },
+    { grade: "C+", min: 5e3, max: 8e3 },
+    { grade: "B−", min: 8e3, max: 12e3 },
+    { grade: "B", min: 12e3, max: 16e3 },
+    { grade: "B+", min: 16e3, max: 2e4 },
+    { grade: "A−", min: 2e4, max: 32e3 },
+    { grade: "A", min: 32e3, max: 48e3 },
+    { grade: "A+", min: 48e3, max: 72e3 },
+    { grade: "S", min: 72e3, max: 1e5 },
+    { grade: "SS", min: 1e5, max: 14e4 },
+    { grade: "SSS", min: 14e4, max: null }
+  ]);
+  function calculateRating(records) {
+    const recent = records.filter((record) => record.qualified === true).sort(byEndTime).slice(-20);
+    const sampleCount = recent.length;
+    if (sampleCount < 20) return { grade: null, average: null, sampleCount, rated: false };
+    const average = recent.reduce((sum, record) => sum + record.score, 0) / 20;
+    const grade = [...RATING_BANDS].reverse().find((band) => average >= band.min).grade;
+    return { grade, average, sampleCount, rated: true };
+  }
+
+  // src/achievements.js
+  var gameMilestones = [
+    [10, "小试牛刀"],
+    [50, "游刃有余"],
+    [100, "轻车熟路"],
+    [200, "行云流水"],
+    [500, "炉火纯青"],
+    [1e3, "出神入化"]
+  ];
+  var tileMilestones = [
+    [512, "初出茅庐"],
+    [1024, "崭露头角"],
+    [2048, "功成名就"],
+    [4096, "更胜一筹"],
+    [8192, "登峰造极"],
+    [16384, "天外飞仙"]
+  ];
+  var scoreMilestones = [
+    [5e3, "渐入佳境"],
+    [15e3, "锋芒毕露"],
+    [3e4, "高山仰止"],
+    [6e4, "独占鳌头"],
+    [12e4, "封狼居胥"],
+    [2e5, "九天揽月"]
+  ];
+  var specialAchievements = [
+    ["hundred-2048", "挑灯看剑", "百局磨砺，百次登临 2048。", "count", 100, false],
+    ["streak-10", "凌波微步", "连续十局，局局合成 2048。", "count", 10, false],
+    ["three-1024", "群龙无首", "一局之中，未见 2048，先聚三枚 1024。", "special", null, true],
+    ["under-20000", "游龙", "一局之中，以不足两万分之姿，合成 2048。", "special", null, true],
+    ["under-256", "出师未捷", "一局落幕，尚未触及 256。", "special", null, true],
+    ["nine-escapes", "九尾", "一局之中，九度从满盘困局中脱身。", "special", null, true],
+    ["first-full-dead", "天妒", "初次满盘，便已无路可走。", "special", null, true],
+    ["one-two", "圆寂", "终局之时，盘上至多留下一枚 2。", "special", null, true],
+    ["eight-128", "满天星", "终局之时，至少八枚数字达到 128。", "special", null, true],
+    ["center-small", "画地为牢", "终局之时，中央四子皆不大于外围任意一子。", "special", null, true],
+    ["double-2048", "双子星", "一步之间，同时合成至少两枚 2048。", "special", null, true],
+    ["straight-four", "穿云箭", "一局之中，四枚相同且非 2 的数字，连成一行或一列。", "special", null, true]
+  ];
+  var ACHIEVEMENTS = Object.freeze([
+    ...gameMilestones.map(([target, name]) => ({
+      id: `games-${target}`,
+      name,
+      category: "games",
+      description: `完成 ${target} 局有效对局。`,
+      hidden: false,
+      kind: "count",
+      target
+    })),
+    ...tileMilestones.map(([target, name]) => ({
+      id: `tile-${target}`,
+      name,
+      category: "tile",
+      description: `单局最大数字达到 ${target}。`,
+      hidden: false,
+      kind: "tile",
+      target
+    })),
+    ...scoreMilestones.map(([target, name]) => ({
+      id: `score-${target}`,
+      name,
+      category: "score",
+      description: `单局分数达到 ${target}。`,
+      hidden: false,
+      kind: "score",
+      target
+    })),
+    ...specialAchievements.map(([id, name, description, kind, target, hidden]) => ({
+      id,
+      name,
+      category: "special",
+      description,
+      hidden,
+      kind,
+      target
+    }))
+  ]);
+  function isBoard(board) {
+    return Array.isArray(board) && board.length === 4 && board.every((row) => Array.isArray(row) && row.length === 4);
+  }
+  function isFull(board) {
+    return isBoard(board) && board.every((row) => row.every((tile) => tile != null && tile !== 0));
+  }
+  function hasLegalMove(board) {
+    if (!isFull(board)) return true;
+    for (let row = 0; row < 4; row += 1) {
+      for (let column = 0; column < 4; column += 1) {
+        const tile = board[row][column];
+        if (column < 3 && tile === board[row][column + 1]) return true;
+        if (row < 3 && tile === board[row + 1][column]) return true;
+      }
+    }
+    return false;
+  }
+  function hasStraightFour(board) {
+    if (!isBoard(board)) return false;
+    for (let index = 0; index < 4; index += 1) {
+      const row = board[index];
+      const column = board.map((line) => line[index]);
+      if ([row, column].some((line) => line[0] > 2 && line.every((tile) => tile === line[0]))) return true;
+    }
+    return false;
+  }
+  function createGameAchievementState() {
+    return {
+      merged1024: 0,
+      hasMerged2048: false,
+      escapes: 0,
+      hasSeenFullBoard: false,
+      firstFullBoardNoMoves: false,
+      lastOperationId: null,
+      unlocked: []
+    };
+  }
+  function advanceGameAchievements(previous, step) {
+    const state = previous ?? createGameAchievementState();
+    if (step.operationId != null && state.lastOperationId === step.operationId) {
+      return { state, unlocked: [] };
+    }
+    const mergeProducts = step.mergeProducts ?? [];
+    const highestTile = isBoard(step.afterBoard) ? Math.max(...step.afterBoard.flat().filter((tile) => tile !== null)) : 0;
+    const merged2048 = mergeProducts.includes(2048);
+    const merged1024 = mergeProducts.filter((tile) => tile === 1024).length;
+    const afterFull = isFull(step.afterBoard);
+    const firstFullBoardNoMoves = !state.hasSeenFullBoard && afterFull && !hasLegalMove(step.afterBoard);
+    const next = {
+      ...state,
+      merged1024: state.merged1024 + merged1024,
+      hasMerged2048: state.hasMerged2048 || merged2048,
+      escapes: state.escapes + Number(isFull(step.beforeBoard) && !afterFull),
+      hasSeenFullBoard: state.hasSeenFullBoard || afterFull,
+      firstFullBoardNoMoves: state.firstFullBoardNoMoves || firstFullBoardNoMoves,
+      lastOperationId: step.operationId ?? null
+    };
+    const achieved = [];
+    for (const [target] of tileMilestones) {
+      if (highestTile >= target) achieved.push(`tile-${target}`);
+    }
+    if (!state.hasMerged2048 && !merged2048 && next.merged1024 >= 3) achieved.push("three-1024");
+    if (merged2048 && step.score < 2e4) achieved.push("under-20000");
+    if (next.escapes >= 9) achieved.push("nine-escapes");
+    if (mergeProducts.filter((tile) => tile === 2048).length >= 2) achieved.push("double-2048");
+    if (hasStraightFour(step.afterBoard)) achieved.push("straight-four");
+    const unlocked = achieved.filter((id) => !state.unlocked.includes(id));
+    next.unlocked = [...state.unlocked, ...unlocked];
+    return { state: next, unlocked };
+  }
+  function evaluateTerminalAchievements(record) {
+    if (record.qualified !== true) return [];
+    const board = record.evidence?.terminalBoard;
+    const result = [];
+    if (record.maxTile < 256) result.push("under-256");
+    if (!isBoard(board)) return result;
+    if (record.evidence.firstFullBoardNoMoves === true && isFull(board) && !hasLegalMove(board)) {
+      result.push("first-full-dead");
+    }
+    const cells = board.flat();
+    if (cells.filter((tile) => tile === 2).length <= 1) result.push("one-two");
+    if (cells.filter((tile) => tile >= 128).length >= 8) result.push("eight-128");
+    if (isFull(board)) {
+      const center = [board[1][1], board[1][2], board[2][1], board[2][2]];
+      const outer = cells.filter((_, index) => ![5, 6, 9, 10].includes(index));
+      if (Math.max(...center) <= Math.min(...outer)) result.push("center-small");
+    }
+    return result;
+  }
+  function calculateAchievementProgress(records, permanentUnlocked = []) {
+    const ordered = records.filter((record) => record.qualified === true).sort(byEndTime);
+    const unlocked = new Set(permanentUnlocked);
+    let reached2048 = 0;
+    let streak = 0;
+    let longestStreak = 0;
+    let bestScore = 0;
+    let bestTile = 0;
+    for (const record of ordered) {
+      bestScore = Math.max(bestScore, record.score);
+      bestTile = Math.max(bestTile, record.maxTile);
+      if (record.maxTile >= 2048) {
+        reached2048 += 1;
+        streak += 1;
+        longestStreak = Math.max(longestStreak, streak);
+      } else {
+        streak = 0;
+      }
+      for (const id of evaluateTerminalAchievements(record)) unlocked.add(id);
+    }
+    for (const [target] of gameMilestones) if (ordered.length >= target) unlocked.add(`games-${target}`);
+    for (const [target] of tileMilestones) if (bestTile >= target) unlocked.add(`tile-${target}`);
+    for (const [target] of scoreMilestones) if (bestScore >= target) unlocked.add(`score-${target}`);
+    if (reached2048 >= 100) unlocked.add("hundred-2048");
+    if (longestStreak >= 10) unlocked.add("streak-10");
+    return ACHIEVEMENTS.map((achievement) => {
+      let current = null;
+      if (achievement.category === "games") current = ordered.length;
+      else if (achievement.category === "score") current = bestScore;
+      else if (achievement.id === "hundred-2048") current = reached2048;
+      else if (achievement.id === "streak-10") current = longestStreak;
+      return { ...achievement, current, unlocked: unlocked.has(achievement.id) };
+    });
+  }
+
+  // src/tracker.js
+  function validSnapshot(s) {
+    return s && ["fresh", "playing", "won", "over"].includes(s.kind) && typeof s.siteGameId === "string" && s.siteGameId.length > 0 && Number.isSafeInteger(s.score) && s.score >= 0 && Number.isSafeInteger(s.maxTile) && s.maxTile >= 2 && typeof s.fingerprint === "string" && s.fingerprint.length > 0 && Number.isSafeInteger(s.moveCount) && s.moveCount >= 0 && typeof s.skillUsed === "boolean" && (s.action === null || typeof s.action === "string") && Array.isArray(s.mergeProducts) && Array.isArray(s.board) && s.board.length === 4 && s.board.every((row) => Array.isArray(row) && row.length === 4 && row.every((tile) => tile === null || Number.isSafeInteger(tile) && tile >= 2));
+  }
+  function unlockedIds(records, permanent) {
+    return calculateAchievementProgress(records, permanent).filter((achievement) => achievement.unlocked).map((achievement) => achievement.id);
+  }
+  function createTracker(storage, options = {}) {
+    const makeId = options.makeId ?? (() => crypto.randomUUID());
+    const now = options.now ?? (() => (/* @__PURE__ */ new Date()).toISOString());
+    const notify = options.onChange ?? (() => {
+    });
+    let state = storage.getTrackingState();
+    let firstObservation = true;
+    let status = "waiting";
+    let lastObservedGameId = null;
+    let ignoredGameId = null;
+    if (state && (!["active", "pending", "saved", "invalidating", "invalidated"].includes(state.stage) || typeof state.id !== "string" || typeof state.siteGameId !== "string")) {
+      throw new Error("临时跟踪状态无效");
+    }
+    if (state && !Number.isSafeInteger(state.moveCount)) state = null;
+    function setStatus(next, record = null, unlocked = []) {
+      status = next;
+      try {
+        notify({ status, record, unlocked });
+      } catch {
+      }
+    }
+    function persist(next) {
+      storage.setTrackingState(next);
+      state = next;
+    }
+    function start(s) {
+      if (s.kind !== "fresh" || s.moveCount !== 0 || s.score !== 0 || s.skillUsed) {
+        setStatus("waiting");
+        return;
+      }
+      persist({
+        stage: "active",
+        id: makeId(),
+        siteGameId: s.siteGameId,
+        fingerprint: s.fingerprint,
+        board: s.board,
+        score: s.score,
+        maxTile: s.maxTile,
+        moveCount: 0,
+        achievements: createGameAchievementState(),
+        pendingUnlocks: []
+      });
+      setStatus("tracking");
+    }
+    function flushUnlocks() {
+      if (!state?.pendingUnlocks?.length) return true;
+      try {
+        const previous = storage.getUnlocks();
+        const unlocked = state.pendingUnlocks.filter((id) => !previous.includes(id));
+        if (unlocked.length) {
+          const alreadyDisplayed = new Set(unlockedIds(storage.listRecords(), previous));
+          storage.setUnlocks([...previous, ...unlocked]);
+          setStatus(
+            state.stage === "invalidated" ? "invalidated" : "tracking",
+            null,
+            unlocked.filter((id) => !alreadyDisplayed.has(id))
+          );
+        }
+        persist({ ...state, pendingUnlocks: [] });
+        if (!unlocked.length && status === "save-error") {
+          setStatus(state.stage === "invalidated" ? "invalidated" : "tracking");
+        }
+        return true;
+      } catch {
+        setStatus("save-error");
+        return false;
+      }
+    }
+    function invalidate() {
+      try {
+        state = { ...state, stage: "invalidating" };
+        storage.invalidateRecord(state.id);
+        persist({ ...state, stage: "invalidated" });
+        setStatus("invalidated");
+        return true;
+      } catch {
+        setStatus("save-error");
+        return false;
+      }
+    }
+    function finishPending() {
+      try {
+        storage.setTrackingState(state);
+      } catch {
+        setStatus("save-error");
+        return false;
+      }
+      if (!flushUnlocks()) return false;
+      const record = state.record;
+      try {
+        if (storage.getInvalidated().includes(state.id)) return invalidate();
+        if (!state.terminalUnlocks) {
+          const before = unlockedIds(storage.listRecords(), storage.getUnlocks());
+          const after = unlockedIds([...storage.listRecords(), record], storage.getUnlocks());
+          persist({ ...state, terminalUnlocks: after.filter((id) => !before.includes(id)) });
+        }
+        const existing = storage.getRecord(state.id);
+        if (existing && !sameRecord(existing, record)) throw new Error("已有相同 ID 的不同战绩");
+        if (!existing) storage.putRecord(record);
+        const { record: _record, ...tracked } = state;
+        persist({ ...tracked, stage: "saved" });
+        setStatus("saved", record, state.terminalUnlocks ?? []);
+        return true;
+      } catch {
+        setStatus("save-error");
+        return false;
+      }
+    }
+    function advance(s) {
+      if (s.action !== "move") return invalidate() && false;
+      const result = advanceGameAchievements(state.achievements, {
+        operationId: s.siteGameId + ":" + s.moveCount,
+        beforeBoard: state.board,
+        afterBoard: s.board,
+        mergeProducts: s.mergeProducts,
+        score: s.score,
+        kind: s.kind
+      });
+      const next = {
+        ...state,
+        fingerprint: s.fingerprint,
+        board: s.board,
+        score: s.score,
+        maxTile: Math.max(state.maxTile, s.maxTile),
+        moveCount: s.moveCount,
+        achievements: result.state,
+        pendingUnlocks: [.../* @__PURE__ */ new Set([...state.pendingUnlocks, ...result.unlocked])]
+      };
+      try {
+        persist(next);
+      } catch (error) {
+        if (s.kind !== "over") throw error;
+        state = next;
+      }
+      if (s.kind !== "over") {
+        if (!flushUnlocks()) return false;
+        setStatus("tracking");
+      }
+      return true;
+    }
+    function observe(s) {
+      if (storage.hasPendingClear()) {
+        setStatus("clear-error");
+        return status;
+      }
+      if (!validSnapshot(s)) {
+        if (state?.stage === "active") {
+          try {
+            persist({ ...state, stage: "invalidated" });
+          } catch {
+            setStatus("save-error");
+            return status;
+          }
+        }
+        setStatus("read-error");
+        return status;
+      }
+      lastObservedGameId = s.siteGameId;
+      if (s.siteGameId === ignoredGameId) {
+        setStatus("waiting");
+        return status;
+      }
+      ignoredGameId = null;
+      try {
+        if (firstObservation) {
+          firstObservation = false;
+          if (state?.stage === "active" && state.siteGameId === s.siteGameId && (state.moveCount !== s.moveCount || state.fingerprint !== s.fingerprint || state.score !== s.score || state.maxTile !== s.maxTile)) invalidate();
+        }
+        if (state?.siteGameId === s.siteGameId && (s.skillUsed || state.stage === "saved" && s.kind !== "over") && state.stage !== "invalidated" && !invalidate()) return status;
+        if (state?.stage === "invalidating" && !invalidate()) return status;
+        if (state?.stage === "pending" && !finishPending()) return status;
+        if (state?.pendingUnlocks?.length && s.kind !== "over" && !flushUnlocks()) return status;
+        if (!state || state.siteGameId !== s.siteGameId) {
+          state = null;
+          start(s);
+          return status;
+        }
+        if (state.stage === "saved" || state.stage === "invalidated") {
+          setStatus(state.stage === "saved" ? "saved" : "invalidated");
+          return status;
+        }
+        if (s.moveCount < state.moveCount || s.moveCount > state.moveCount + 1) {
+          invalidate();
+          return status;
+        }
+        if (s.moveCount === state.moveCount + 1 && !advance(s)) return status;
+        if (s.moveCount === state.moveCount && (s.fingerprint !== state.fingerprint || s.score !== state.score)) {
+          invalidate();
+          return status;
+        }
+        if (s.kind === "over") {
+          const record = {
+            id: state.id,
+            source: SOURCE,
+            endedAt: now(),
+            score: s.score,
+            maxTile: state.maxTile,
+            qualified: true,
+            evidence: {
+              terminalBoard: s.board,
+              firstFullBoardNoMoves: state.achievements.firstFullBoardNoMoves,
+              operationAchievements: state.achievements.unlocked
+            }
+          };
+          state = { ...state, stage: "pending", record };
+          finishPending();
+        } else setStatus("tracking");
+      } catch {
+        setStatus("save-error");
+      }
+      return status;
+    }
+    function clearData() {
+      try {
+        storage.clearAllData();
+        ignoredGameId = lastObservedGameId ?? state?.siteGameId ?? null;
+        state = null;
+        firstObservation = true;
+        setStatus("waiting");
+        return status;
+      } catch (error) {
+        setStatus("clear-error");
+        throw error;
+      }
+    }
+    return {
+      observe,
+      clearData,
+      retry() {
+        if (storage.hasPendingClear()) {
+          try {
+            return clearData();
+          } catch {
+            return status;
+          }
+        }
+        if (state?.stage === "invalidating") invalidate();
+        if (state?.stage === "pending") finishPending();
+        if (state?.pendingUnlocks?.length) flushUnlocks();
+        return status;
+      },
+      getStatus() {
+        return status;
+      }
+    };
+  }
+
+  // src/styles.css
+  var styles_default = ':host { display: block; align-self: center; width: min(100%, 492px); padding: 0 12px; margin: 8px 0 0; font-family: Manrope, system-ui, sans-serif; color: #29231d; user-select: text; }\n* { box-sizing: border-box; }\nbutton, input { font: inherit; }\nbutton { cursor: pointer; border: 1px solid #b9aa97; border-radius: 8px; background: #fffdfa; color: #29231d; padding: 8px 12px; font-size: 14px; line-height: 20px; }\nbutton:hover, .import-label:hover { background: #efe8dc; }\nbutton:active, .import-label:active { transform: scale(.98); }\nbutton:focus-visible, input:focus-visible, svg:focus-visible, .import-label:focus-within { outline: 3px solid #346e86; outline-offset: 2px; }\nbutton:disabled { opacity: .45; cursor: default; }\nbutton:disabled:hover { background: #fffdfa; }\n[hidden] { display: none !important; }\n.entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; font-size: 14px; line-height: 20px; }\n.open-button { border-color: #716353; background: #635548; color: #fff; font-weight: 600; }\n.open-button:hover { background: #4b4036; }\n.entry-status { color: #61574d; }\n.overlay { position: fixed; inset: 0; z-index: 99999; display: flex; justify-content: flex-end; }\n.backdrop { position: absolute; inset: 0; background: rgb(20 17 14 / 48%); }\n.sheet { position: relative; width: min(880px, 100vw); height: 100dvh; overflow: auto; overscroll-behavior: contain; background: #faf8f4; box-shadow: -8px 0 32px rgb(24 19 13 / 18%); }\n.panel-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 24px 32px; background: #fffdfa; border-bottom: 1px solid #ddd2c3; }\n.eyebrow { margin: 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .08em; color: #6c6256; }\nh2 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; text-wrap: balance; }\nh3 { margin: 0 0 16px; font-size: 18px; line-height: 28px; font-weight: 700; text-wrap: balance; }\np { text-wrap: pretty; }\n.panel-status { margin: 8px 0 0; color: #61574d; font-size: 14px; line-height: 20px; }\n.panel-status button { padding: 4px 8px; }\n.content { display: grid; gap: 24px; padding: 24px 32px 48px; }\nsection { padding: 24px; border: 1px solid #e1d8cd; border-radius: 12px; background: #fffdfa; }\n.message { margin: 0; padding: 12px 16px; border-radius: 8px; background: #e9f2ed; color: #245d46; font-size: 14px; line-height: 20px; }\n.message.error { background: #f8e9e5; color: #8c3f2e; }\n.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }\n.metric { min-width: 0; padding: 16px; border-radius: 8px; background: #f2eee8; }\n.metric span { display: block; color: #645a4f; font-size: 12px; line-height: 16px; }\n.metric strong { display: block; margin-top: 8px; overflow-wrap: anywhere; font-size: 20px; line-height: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.metric-average strong { white-space: nowrap; overflow-wrap: normal; }\n.scope-note, .chart-note { margin: 12px 0 0; color: #645a4f; font-size: 14px; line-height: 20px; }\n.section-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }\n.section-heading h3 { margin-bottom: 0; }\n.segmented { display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: #f2eee8; }\n.segmented button { border: 0; background: transparent; }\n.segmented button[aria-pressed="true"] { background: #fffdfa; box-shadow: 0 1px 3px rgb(24 19 13 / 12%); }\n.legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 4px; color: #645a4f; font-size: 12px; line-height: 16px; }\n.legend span { display: flex; align-items: center; gap: 8px; }\n.legend i { display: inline-block; flex: none; width: 24px; height: 0; }\n.legend-score { border-top: 3px solid #346e86; }\n.legend-global-average { border-top: 3px dashed #bb7245; }\n.legend-recent-average { border-top: 3px dotted #8063a1; }\n.chart { width: 100%; min-height: 80px; color: #645a4f; font-size: 14px; line-height: 20px; }\n.chart svg { display: block; width: 100%; height: auto; overflow: visible; }\n.grid-line { stroke: #ded6cb; stroke-width: 1; }\n.axis-label, .bar-label, .bar-count { fill: #645a4f; font: 12px Manrope, system-ui, sans-serif; }\n.score-line { fill: none; stroke: #346e86; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }\n.global-average-line, .shared-average-line { stroke: #bb7245; stroke-width: 2.5; stroke-dasharray: 6 5; }\n.recent-average-line { stroke: #8063a1; stroke-width: 2.5; stroke-dasharray: 2 5; }\n.global-average-label { fill: #8c4e2b; font: 12px Manrope, system-ui, sans-serif; }\n.recent-average-label { fill: #624781; font: 12px Manrope, system-ui, sans-serif; }\n.score-dot { fill: #346e86; stroke: #fffdfa; stroke-width: 2; cursor: pointer; }\n.distribution-bar { fill: #346e86; }\n.point-detail { min-height: 20px; margin: 8px 0 0; color: #50483f; font-size: 14px; line-height: 20px; }\n.table-wrap { overflow-x: auto; }\ntable { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }\nth { color: #645a4f; font-weight: 600; text-align: left; }\ntd, th { padding: 12px 8px; border-bottom: 1px solid #e7dfd5; }\ntd:nth-child(2), td:nth-child(3) { font-variant-numeric: tabular-nums; }\n.delete-prompt { display: block; margin-bottom: 8px; }\ntd button { margin: 2px 4px 2px 0; padding: 4px 8px; }\n.empty-history { margin: 0; padding: 24px; border-radius: 8px; background: #f2eee8; color: #645a4f; }\n.pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; font-size: 14px; }\n.backup-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }\n.clear-data { margin-top: 24px; }\n.clear-open, .clear-confirm { color: #8c3f2e; border-color: #a85d4d; }\n.clear-confirmation { margin-top: 12px; padding: 16px; border: 1px solid #d8b4aa; border-radius: 8px; background: #fff8f5; }\n.clear-confirmation p { margin: 0; }\n.clear-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }\n.clear-error { color: #8c3f2e; margin-top: 12px !important; }\n.import-label { display: inline-flex; align-items: center; position: relative; cursor: pointer; border: 1px solid #b9aa97; border-radius: 8px; background: #fffdfa; padding: 8px 12px; font-size: 14px; line-height: 20px; }\n.import-label input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }\n@media (max-width: 600px) {\n  .panel-header { padding: 16px; }\n  .content { padding: 16px 16px 32px; gap: 16px; }\n  section { padding: 16px; }\n  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .metric { padding: 12px; }\n  .metric strong { font-size: 18px; line-height: 28px; }\n  thead { display: none; }\n  tr { display: grid; padding: 12px 0; border-bottom: 1px solid #e7dfd5; }\n  td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; text-align: right; }\n  td::before { content: attr(data-label); color: #645a4f; text-align: left; }\n  td:last-child { flex-wrap: wrap; }\n  .pagination { gap: 8px; }\n}\n\n.tabs { display: flex; gap: 8px; padding: 12px 20px; }\n.tabs [aria-selected="true"] { font-weight: 700; text-decoration: underline; }\n.rating-bands { display: flex; gap: 4px; overflow-x: auto; padding: 8px 0; }\n.rating-bands span { flex: 1 0 90px; padding: 8px; border: 1px solid #ddd; }\n.rating-bands .current-band { font-weight: 700; border-color: currentColor; }\n.achievement { padding: 12px 0; border-bottom: 1px solid #ddd; }\n.achievement p { margin: 4px 0; }\n.achievement progress { max-width: 70%; }\n.toast { position: fixed; top: 16px; right: 16px; z-index: 100000; box-sizing: border-box; width: min(280px, calc(100vw - 32px)); padding: 16px 24px; background: #fffdfa; border: 2px solid #716353; border-radius: 8px; box-shadow: 0 8px 24px rgb(24 19 13 / 25%); color: #3d3329; pointer-events: none; animation: toast-enter 500ms cubic-bezier(.22, 1, .36, 1) both; }\n.toast-title { display: block; color: #245d46; font-size: 12px; font-weight: 700; letter-spacing: .08em; }\n.toast-text { display: block; margin-top: 4px; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }\n.toast.toast-exit { animation: toast-exit 500ms cubic-bezier(.22, 1, .36, 1) both; }\n@keyframes toast-enter { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: translateY(0); } }\n@keyframes toast-exit { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-16px); } }\n@media (prefers-reduced-motion: reduce) {\n  @keyframes toast-enter { from { opacity: 0; } to { opacity: 1; } }\n  @keyframes toast-exit { from { opacity: 1; } to { opacity: 0; } }\n}\n';
 
   // src/charts.js
   var SVG_NS = "http://www.w3.org/2000/svg";
@@ -536,7 +978,7 @@
     cell.textContent = value;
     return cell;
   }
-  function createPanel(storage, onRetry) {
+  function createPanel(storage, onRetry, onClear) {
     const host = document.createElement("div");
     host.id = "tracker-panel-host";
     const column = document.querySelector("#sidebar-placeholder-left + div");
@@ -553,8 +995,8 @@
     root.innerHTML = `
     <div class="entry">
       <button class="open-button" type="button">我的战绩</button>
-      <span class="entry-status" role="status">等待新局</span>
-      <span class="toast" role="status" hidden></span>
+      <span class="rating-badge">未评级</span><span class="entry-status" role="status">等待新局</span>
+      <div class="toast" role="status" aria-live="polite" aria-atomic="true" hidden><span class="toast-title"></span><strong class="toast-text"></strong></div>
     </div>
     <div class="overlay" hidden>
       <div class="backdrop"></div>
@@ -563,7 +1005,9 @@
           <div><p class="eyebrow">本地战绩</p><h2>我的 2048 战绩</h2><p class="panel-status">等待新局</p></div>
           <button class="close-button" type="button" aria-label="关闭战绩面板">关闭</button>
         </header>
-        <div class="content">
+        <div class="tabs" role="tablist" aria-label="面板页签"><button type="button" role="tab" aria-selected="true" data-tab="records">战绩</button><button type="button" role="tab" aria-selected="false" data-tab="achievements">成就</button></div>
+        <div class="content"><div class="records-view" role="tabpanel">
+          <section><h3>近期评级</h3><p class="rating-summary"></p><details><summary>查看评级标准</summary><div class="rating-bands"></div></details></section>
           <p class="message" role="status" hidden></p>
           <section aria-labelledby="overview-heading">
             <h3 id="overview-heading">全量概览</h3>
@@ -589,15 +1033,23 @@
           <section aria-labelledby="history-heading">
             <h3 id="history-heading">历史战绩</h3>
             <p class="empty-history" hidden>还没有战绩。完成一局后，这里会自动记录。</p>
-            <div class="table-wrap"><table><thead><tr><th scope="col">结束时间</th><th scope="col">分数</th><th scope="col">最大数字</th><th scope="col">操作</th></tr></thead><tbody></tbody></table></div>
+            <div class="table-wrap"><table><thead><tr><th scope="col">结束时间</th><th scope="col">分数</th><th scope="col">最大数字</th></tr></thead><tbody></tbody></table></div>
             <div class="pagination"><button class="previous" type="button">上一页</button><span class="page-label"></span><button class="next" type="button">下一页</button></div>
           </section>
+          <section><h3>旧版战绩</h3><p class="scope-note">旧版战绩缺少资格证据，不计入新统计及评级。</p><div class="legacy-history"></div></section>
           <section aria-labelledby="backup-heading">
             <h3 id="backup-heading">备份与恢复</h3>
             <p class="scope-note">数据仅保存在当前浏览器的脚本存储中。清理脚本数据前请先导出备份。</p>
             <div class="backup-actions"><button class="export" type="button">导出 JSON 备份</button><label class="import-label">导入 JSON 备份<input class="import" type="file" accept=".json,application/json"></label></div>
+            <div class="clear-data"><button class="clear-open" type="button" aria-expanded="false" aria-controls="clear-confirmation">清除数据</button>
+              <div id="clear-confirmation" class="clear-confirmation" hidden>
+                <p>将清除全部战绩、成就和当前追踪数据，此操作不可撤销。需要保留数据时，请先导出备份。</p>
+                <div class="clear-actions"><button class="clear-confirm" type="button">确认清除所有数据</button><button class="clear-cancel" type="button">取消</button></div>
+                <p class="clear-error" role="alert" hidden></p>
+              </div>
+            </div>
           </section>
-        </div>
+        </div><div class="achievements-view" role="tabpanel" hidden></div></div>
       </div>
     </div>`;
     shadow.append(root);
@@ -609,9 +1061,12 @@
     let opened = false;
     let page = 0;
     let showAll = false;
-    let pendingDelete = null;
     let statistics = calculateStatistics([]);
     let toastTimer = null;
+    const toastQueue = [];
+    let toastEpoch = 0;
+    let importEpoch = 0;
+    let records = [];
     let averageNumber = null;
     const averageSizeObserver = new ResizeObserver(fitAverageNumber);
     function fitAverageNumber() {
@@ -634,13 +1089,79 @@
       message.textContent = text;
       message.classList.toggle("error", isError);
     }
-    function showToast(text) {
-      toast.textContent = text;
-      toast.hidden = false;
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
-        toast.hidden = true;
-      }, 4e3);
+    function queueToast(title, text) {
+      toastQueue.push({ title, text });
+      if (toastTimer) return;
+      const epoch = toastEpoch;
+      const next = () => {
+        if (epoch !== toastEpoch) return;
+        if (!toastQueue.length) {
+          toast.hidden = true;
+          toastTimer = null;
+          return;
+        }
+        const item = toastQueue.shift();
+        toast.querySelector(".toast-title").textContent = item.title;
+        toast.querySelector(".toast-text").textContent = item.text;
+        toast.classList.remove("toast-exit");
+        toast.hidden = false;
+        toastTimer = setTimeout(() => {
+          toast.classList.add("toast-exit");
+          toastTimer = setTimeout(() => {
+            toast.hidden = true;
+            requestAnimationFrame(next);
+          }, 500);
+        }, 4e3);
+      };
+      next();
+    }
+    function showToast(name) {
+      queueToast("成就解锁", name);
+    }
+    function renderRatingAndAchievements() {
+      const rating = calculateRating(records);
+      const label = rating.rated ? rating.grade : "未评级";
+      find(".rating-badge").textContent = label;
+      find(".rating-summary").textContent = rating.rated ? `${label} · 近 20 局均分 ${decimal2.format(rating.average)}` : `未评级 · ${rating.sampleCount} / 20 局`;
+      const bands = find(".rating-bands");
+      bands.replaceChildren();
+      for (const band of RATING_BANDS) {
+        const item = document.createElement("span");
+        item.textContent = `${band.grade}: ${integer.format(band.min)}–${band.max == null || !Number.isFinite(band.max) ? "∞" : integer.format(band.max)}`;
+        if (band.grade === rating.grade) item.className = "current-band";
+        bands.append(item);
+      }
+      const view = find(".achievements-view");
+      view.replaceChildren();
+      const labels = { games: "对局积累", tile: "数字突破", score: "分数突破", special: "特殊成就" };
+      const achievements = calculateAchievementProgress(records, storage.getUnlocks());
+      for (const [category, title] of Object.entries(labels)) {
+        const section = document.createElement("section");
+        const heading = document.createElement("h3");
+        heading.textContent = title;
+        section.append(heading);
+        for (const achievement of achievements.filter((item) => item.category === category)) {
+          const item = document.createElement("div");
+          item.className = "achievement";
+          const name = document.createElement("strong");
+          name.textContent = `${achievement.unlocked ? "✓" : "🔒"} ${achievement.name}`;
+          item.append(name);
+          if (!achievement.hidden || achievement.unlocked) {
+            const description = document.createElement("p");
+            description.textContent = achievement.description;
+            item.append(description);
+          }
+          if (typeof achievement.target === "number" && typeof achievement.current === "number") {
+            const progress = document.createElement("progress");
+            progress.max = achievement.target;
+            progress.value = Math.min(achievement.current, achievement.target);
+            progress.setAttribute("aria-label", `${achievement.name}进度`);
+            item.append(progress, document.createTextNode(` ${integer.format(achievement.current)} / ${integer.format(achievement.target)}`));
+          }
+          section.append(item);
+        }
+        view.append(section);
+      }
     }
     function renderMetrics() {
       const definitions = [
@@ -703,45 +1224,6 @@
           createCell("分数", integer.format(record.score)),
           createCell("最大数字", integer.format(record.maxTile))
         );
-        const action = document.createElement("td");
-        action.dataset.label = "操作";
-        if (pendingDelete === record.id) {
-          const prompt = document.createElement("span");
-          prompt.className = "delete-prompt";
-          prompt.textContent = `删除 ${dateTime(record.endedAt)} 的 ${integer.format(record.score)} 分战绩？`;
-          const confirm = document.createElement("button");
-          confirm.type = "button";
-          confirm.textContent = "确认删除";
-          confirm.addEventListener("click", () => {
-            try {
-              storage.deleteRecord(record.id);
-              pendingDelete = null;
-              refresh();
-              announce("已删除这条战绩。");
-            } catch (error) {
-              announce(`删除失败：${error.message}`, true);
-            }
-          });
-          const cancel = document.createElement("button");
-          cancel.type = "button";
-          cancel.textContent = "取消";
-          cancel.addEventListener("click", () => {
-            pendingDelete = null;
-            renderHistory();
-          });
-          action.append(prompt, confirm, cancel);
-        } else {
-          const remove = document.createElement("button");
-          remove.type = "button";
-          remove.textContent = "删除";
-          remove.setAttribute("aria-label", `删除 ${dateTime(record.endedAt)} 的 ${integer.format(record.score)} 分战绩`);
-          remove.addEventListener("click", () => {
-            pendingDelete = record.id;
-            renderHistory();
-          });
-          action.append(remove);
-        }
-        row.append(action);
         body.append(row);
       });
       find(".page-label").textContent = `第 ${page + 1} / ${totalPages} 页`;
@@ -762,7 +1244,19 @@
     }
     function refresh() {
       try {
-        statistics = calculateStatistics(storage.listRecords());
+        const allRecords = storage.listRecords();
+        records = allRecords.filter((record) => record.qualified === true);
+        const legacy = find(".legacy-history");
+        legacy.replaceChildren();
+        const oldRecords = allRecords.filter((record) => record.qualified !== true);
+        if (!oldRecords.length) legacy.textContent = "暂无旧版战绩。";
+        for (const record of oldRecords) {
+          const row = document.createElement("p");
+          row.textContent = `${dateTime(record.endedAt)} · ${integer.format(record.score)} 分 · 最大数字 ${integer.format(record.maxTile)}`;
+          legacy.append(row);
+        }
+        statistics = calculateStatistics(records);
+        renderRatingAndAchievements();
         render();
       } catch (error) {
         announce(`读取历史失败：${error.message}`, true);
@@ -787,12 +1281,18 @@
     function close() {
       if (!opened) return;
       opened = false;
+      hideClearConfirmation(false);
       overlay.hidden = true;
       averageSizeObserver.disconnect();
       shadow.removeEventListener("keydown", isolateKeyboard);
       shadow.removeEventListener("keyup", isolateKeyboard);
       entryButton.focus();
     }
+    findAll("[data-tab]").forEach((button) => button.addEventListener("click", () => {
+      findAll("[data-tab]").forEach((item) => item.setAttribute("aria-selected", String(item === button)));
+      find(".records-view").hidden = button.dataset.tab !== "records";
+      find(".achievements-view").hidden = button.dataset.tab !== "achievements";
+    }));
     entryButton.addEventListener("click", open);
     find(".close-button").addEventListener("click", close);
     find(".backdrop").addEventListener("click", close);
@@ -812,6 +1312,37 @@
     function findAll(selector) {
       return [...root.querySelectorAll(selector)];
     }
+    function hideClearConfirmation(restoreFocus = true) {
+      find(".clear-confirmation").hidden = true;
+      find(".clear-open").setAttribute("aria-expanded", "false");
+      find(".clear-error").hidden = true;
+      if (restoreFocus) find(".clear-open").focus();
+    }
+    find(".clear-open").addEventListener("click", () => {
+      find(".clear-confirmation").hidden = false;
+      find(".clear-open").setAttribute("aria-expanded", "true");
+      find(".clear-cancel").focus();
+    });
+    find(".clear-cancel").addEventListener("click", () => hideClearConfirmation());
+    find(".clear-confirm").addEventListener("click", () => {
+      importEpoch++;
+      try {
+        onClear();
+        toastEpoch++;
+        clearTimeout(toastTimer);
+        toastTimer = null;
+        toastQueue.length = 0;
+        toast.hidden = true;
+        page = 0;
+        refresh();
+        hideClearConfirmation();
+        announce("所有数据已清除。");
+      } catch (error) {
+        const detail = find(".clear-error");
+        detail.textContent = `清除未完成：${error.message}。请重试。`;
+        detail.hidden = false;
+      }
+    });
     find(".export").addEventListener("click", () => {
       try {
         const blob = new Blob([storage.exportBackup()], { type: "application/json" });
@@ -832,8 +1363,11 @@
       const input = event.currentTarget;
       const file = input.files?.[0];
       if (!file) return;
+      const epoch = importEpoch;
       try {
-        const report = storage.importBackup(await file.text());
+        const text = await file.text();
+        if (epoch !== importEpoch) return;
+        const report = storage.importBackup(text);
         refresh();
         const summary = `新增 ${report.added} 条，重复跳过 ${report.skipped} 条，冲突 ${report.conflicts} 条。`;
         announce(report.incomplete ? `导入未完成：${summary}${report.error}` : `导入完成：${summary}`, report.incomplete);
@@ -848,16 +1382,20 @@
         waiting: "等待新局",
         tracking: "记录中",
         saved: "已保存",
+        invalidated: "本局已失格",
         "read-error": "读取失败",
-        "save-error": "保存失败"
+        "save-error": "保存失败",
+        "clear-error": "清除未完成"
       }[status] ?? "等待新局";
       find(".entry-status").textContent = short;
       const full = {
         waiting: "等待新局。",
         tracking: "正在记录当前对局。",
         saved: "本局已保存。",
+        invalidated: "本局因使用技能失去战绩资格。",
         "read-error": "暂时无法读取游戏状态，本局尚未记录。",
-        "save-error": "本局保存失败，请保留页面并重试。"
+        "save-error": "本局保存失败，请保留页面并重试。",
+        "clear-error": "数据清除未完成，请在备份区重试清除。"
       }[status] ?? short;
       const statusElement = find(".panel-status");
       statusElement.replaceChildren(document.createTextNode(full));
@@ -869,21 +1407,33 @@
         statusElement.append(document.createTextNode(" "), retry);
       }
       if (record) {
-        showToast(`已记录：${integer.format(record.score)} 分 · 最大数字 ${integer.format(record.maxTile)}`);
+        queueToast("战绩已保存", `${integer.format(record.score)} 分 · 最大数字 ${integer.format(record.maxTile)}`);
         if (opened) refresh();
       }
     }
-    return { setStatus, refresh, open, close, host };
+    refresh();
+    return { setStatus, refresh, open, close, host, showToast };
   }
 
   // src/play2048.js
-  var PLAYING_STATES = /* @__PURE__ */ new Set(["fresh", "playing", "selecting"]);
+  var PLAYING_STATES = /* @__PURE__ */ new Set(["playing", "selecting"]);
+  function powerupUses(powerups) {
+    if (!powerups || typeof powerups !== "object" || Array.isArray(powerups)) return null;
+    let total = 0;
+    for (const value of Object.values(powerups)) {
+      if (!value || !Number.isSafeInteger(value.usesCount) || value.usesCount < 0) return null;
+      total += value.usesCount;
+    }
+    return Number.isSafeInteger(total) ? total : null;
+  }
   function normalizeGame(game) {
-    if (!game || typeof game !== "object" || typeof game.id !== "string" && typeof game.id !== "number" || !String(game.id) || !Number.isSafeInteger(game.score) || game.score < 0 || !Array.isArray(game.board) || game.board.length !== 4 || !game.board.every((row) => Array.isArray(row) && row.length === 4)) return null;
-    const kind = game.state === "gameOver" ? "over" : game.state === "gameWon" ? "won" : PLAYING_STATES.has(game.state) ? "playing" : null;
+    if (!game || typeof game !== "object" || typeof game.id !== "string" && typeof game.id !== "number" || !String(game.id) || !Number.isSafeInteger(game.score) || game.score < 0 || !Number.isSafeInteger(game.moveCount) || game.moveCount < 0 || !Array.isArray(game.changes) || powerupUses(game.powerups) === null || !Array.isArray(game.board) || game.board.length !== 4 || !game.board.every((row) => Array.isArray(row) && row.length === 4)) return null;
+    const kind = game.state === "gameOver" ? "over" : game.state === "gameWon" ? "won" : game.state === "fresh" ? "fresh" : PLAYING_STATES.has(game.state) ? "playing" : null;
     if (!kind) return null;
     const cells = [];
+    const board = Array.from({ length: 4 }, () => Array(4).fill(null));
     const positions = /* @__PURE__ */ new Set();
+    const tileValues = /* @__PURE__ */ new Map();
     let maxTile = 0;
     for (const row of game.board) {
       for (const cell of row) {
@@ -894,17 +1444,33 @@
         if (!Number.isInteger(x) || x < 0 || x > 3 || !Number.isInteger(y) || y < 0 || y > 3 || positions.has(`${x},${y}`) || !Number.isSafeInteger(value) || value < 2 || !Number.isInteger(Math.log2(value))) return null;
         positions.add(`${x},${y}`);
         cells.push(`${x},${y}:${value}`);
+        board[y][x] = value;
+        if (cell.id != null) tileValues.set(cell.id, value);
         maxTile = Math.max(maxTile, value);
       }
     }
     if (!cells.length) return null;
     cells.sort();
+    const mergeProducts = [];
+    for (const change of game.changes) {
+      if (change?.type !== "tileMerged") continue;
+      const value = tileValues.get(change.resultingTile?.tileId);
+      if (!Number.isSafeInteger(value) || value < 4 || !Number.isInteger(Math.log2(value))) return null;
+      mergeProducts.push(value);
+    }
+    const action = game.lastAction;
+    if (action !== null && action !== void 0 && (!action || typeof action !== "object" || typeof action.type !== "string")) return null;
     return {
       siteGameId: String(game.id),
       kind,
       score: game.score,
       maxTile,
-      fingerprint: cells.join("|")
+      fingerprint: cells.join("|"),
+      board,
+      moveCount: game.moveCount,
+      skillUsed: powerupUses(game.powerups) > 0,
+      action: action?.type ?? null,
+      mergeProducts
     };
   }
   function findGameManager(module) {
@@ -925,15 +1491,62 @@
   }
 
   // src/main.js
-  if (location.origin === "https://play2048.co" && location.pathname === "/") {
+  if (location.origin === "https://play2048.co" && ["/", "/classic"].includes(location.pathname)) {
     let start = function() {
-      let tracker;
-      const panel = createPanel(storage, () => tracker.retry());
+      let tracker = null;
+      let panel = null;
+      let suspended = false;
+      let watching = false;
+      function onChange(change) {
+        if (!panel) return;
+        panel.setStatus(change);
+        if (change.record || change.status === "invalidated" || change.unlocked?.length) panel.refresh();
+        for (const id of change.unlocked ?? []) {
+          const achievement = ACHIEVEMENTS.find((item) => item.id === id);
+          if (achievement) panel.showToast(achievement.name);
+        }
+      }
+      function activateTracking() {
+        tracker = createTracker(storage, { onChange });
+        suspended = false;
+        if (!watching) {
+          watching = true;
+          void watchGame((snapshot) => {
+            if (!suspended) tracker.observe(snapshot);
+          });
+        }
+      }
+      function clearData() {
+        suspended = true;
+        if (tracker) {
+          tracker.clearData();
+          suspended = false;
+        } else {
+          storage.clearAllData();
+          activateTracking();
+        }
+      }
+      let recoveryFailed = false;
       try {
-        tracker = createTracker(storage, { onChange: panel.setStatus });
-        void watchGame((snapshot) => tracker.observe(snapshot));
+        if (storage.hasPendingClear()) storage.clearAllData();
       } catch {
-        panel.setStatus({ status: "read-error" });
+        recoveryFailed = true;
+        suspended = true;
+      }
+      try {
+        panel = createPanel(storage, () => {
+          if (!suspended) tracker?.retry();
+        }, clearData);
+      } catch {
+      }
+      if (recoveryFailed) {
+        panel?.setStatus({ status: "clear-error" });
+        return;
+      }
+      try {
+        activateTracking();
+      } catch {
+        panel?.setStatus({ status: "read-error" });
       }
     };
     const storage = createStorage({

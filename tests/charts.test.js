@@ -99,7 +99,7 @@ test('raw unequal averages use two lines even when their displayed values round 
 
 test('changing visible range keeps both full-history reference values', () => {
   const records = Array.from({ length: 101 }, (_, index) => ({
-    id: String(index), score: index + 1, maxTile: 2,
+    id: String(index), score: index + 1, maxTile: 2, qualified: true,
     endedAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString()
   }));
   const statistics = calculateStatistics(records);

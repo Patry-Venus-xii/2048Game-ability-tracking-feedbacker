@@ -1,5 +1,6 @@
 import styles from './styles.css';
-import { calculateStatistics } from './statistics.js';
+import { calculateStatistics, calculateRating, RATING_BANDS } from './statistics.js';
+import { calculateAchievementProgress } from './achievements.js';
 import { renderDistributionChart, renderTrendChart } from './charts.js';
 
 const PAGE_SIZE = 20;
@@ -22,7 +23,7 @@ function createCell(label, value) {
   return cell;
 }
 
-export function createPanel(storage, onRetry) {
+export function createPanel(storage, onRetry, onClear) {
   const host = document.createElement('div');
   host.id = 'tracker-panel-host';
   const column = document.querySelector('#sidebar-placeholder-left + div');
@@ -40,8 +41,8 @@ export function createPanel(storage, onRetry) {
   root.innerHTML = `
     <div class="entry">
       <button class="open-button" type="button">我的战绩</button>
-      <span class="entry-status" role="status">等待新局</span>
-      <span class="toast" role="status" hidden></span>
+      <span class="rating-badge">未评级</span><span class="entry-status" role="status">等待新局</span>
+      <div class="toast" role="status" aria-live="polite" aria-atomic="true" hidden><span class="toast-title"></span><strong class="toast-text"></strong></div>
     </div>
     <div class="overlay" hidden>
       <div class="backdrop"></div>
@@ -50,7 +51,9 @@ export function createPanel(storage, onRetry) {
           <div><p class="eyebrow">本地战绩</p><h2>我的 2048 战绩</h2><p class="panel-status">等待新局</p></div>
           <button class="close-button" type="button" aria-label="关闭战绩面板">关闭</button>
         </header>
-        <div class="content">
+        <div class="tabs" role="tablist" aria-label="面板页签"><button type="button" role="tab" aria-selected="true" data-tab="records">战绩</button><button type="button" role="tab" aria-selected="false" data-tab="achievements">成就</button></div>
+        <div class="content"><div class="records-view" role="tabpanel">
+          <section><h3>近期评级</h3><p class="rating-summary"></p><details><summary>查看评级标准</summary><div class="rating-bands"></div></details></section>
           <p class="message" role="status" hidden></p>
           <section aria-labelledby="overview-heading">
             <h3 id="overview-heading">全量概览</h3>
@@ -76,15 +79,23 @@ export function createPanel(storage, onRetry) {
           <section aria-labelledby="history-heading">
             <h3 id="history-heading">历史战绩</h3>
             <p class="empty-history" hidden>还没有战绩。完成一局后，这里会自动记录。</p>
-            <div class="table-wrap"><table><thead><tr><th scope="col">结束时间</th><th scope="col">分数</th><th scope="col">最大数字</th><th scope="col">操作</th></tr></thead><tbody></tbody></table></div>
+            <div class="table-wrap"><table><thead><tr><th scope="col">结束时间</th><th scope="col">分数</th><th scope="col">最大数字</th></tr></thead><tbody></tbody></table></div>
             <div class="pagination"><button class="previous" type="button">上一页</button><span class="page-label"></span><button class="next" type="button">下一页</button></div>
           </section>
+          <section><h3>旧版战绩</h3><p class="scope-note">旧版战绩缺少资格证据，不计入新统计及评级。</p><div class="legacy-history"></div></section>
           <section aria-labelledby="backup-heading">
             <h3 id="backup-heading">备份与恢复</h3>
             <p class="scope-note">数据仅保存在当前浏览器的脚本存储中。清理脚本数据前请先导出备份。</p>
             <div class="backup-actions"><button class="export" type="button">导出 JSON 备份</button><label class="import-label">导入 JSON 备份<input class="import" type="file" accept=".json,application/json"></label></div>
+            <div class="clear-data"><button class="clear-open" type="button" aria-expanded="false" aria-controls="clear-confirmation">清除数据</button>
+              <div id="clear-confirmation" class="clear-confirmation" hidden>
+                <p>将清除全部战绩、成就和当前追踪数据，此操作不可撤销。需要保留数据时，请先导出备份。</p>
+                <div class="clear-actions"><button class="clear-confirm" type="button">确认清除所有数据</button><button class="clear-cancel" type="button">取消</button></div>
+                <p class="clear-error" role="alert" hidden></p>
+              </div>
+            </div>
           </section>
-        </div>
+        </div><div class="achievements-view" role="tabpanel" hidden></div></div>
       </div>
     </div>`;
   shadow.append(root);
@@ -97,9 +108,12 @@ export function createPanel(storage, onRetry) {
   let opened = false;
   let page = 0;
   let showAll = false;
-  let pendingDelete = null;
   let statistics = calculateStatistics([]);
   let toastTimer = null;
+  const toastQueue = [];
+  let toastEpoch = 0;
+  let importEpoch = 0;
+  let records = [];
   let averageNumber = null;
   const averageSizeObserver = new ResizeObserver(fitAverageNumber);
 
@@ -127,11 +141,68 @@ export function createPanel(storage, onRetry) {
     message.classList.toggle('error', isError);
   }
 
-  function showToast(text) {
-    toast.textContent = text;
-    toast.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
+  function queueToast(title, text) {
+    toastQueue.push({ title, text });
+    if (toastTimer) return;
+    const epoch = toastEpoch;
+    const next = () => {
+      if (epoch !== toastEpoch) return;
+      if (!toastQueue.length) { toast.hidden = true; toastTimer = null; return; }
+      const item = toastQueue.shift();
+      toast.querySelector('.toast-title').textContent = item.title;
+      toast.querySelector('.toast-text').textContent = item.text;
+      toast.classList.remove('toast-exit');
+      toast.hidden = false;
+      toastTimer = setTimeout(() => {
+        toast.classList.add('toast-exit');
+        toastTimer = setTimeout(() => {
+          toast.hidden = true;
+          requestAnimationFrame(next);
+        }, 500);
+      }, 4000);
+    };
+    next();
+  }
+
+  function showToast(name) { queueToast('成就解锁', name); }
+
+  function renderRatingAndAchievements() {
+    const rating = calculateRating(records);
+    const label = rating.rated ? rating.grade : '未评级';
+    find('.rating-badge').textContent = label;
+    find('.rating-summary').textContent = rating.rated
+      ? `${label} · 近 20 局均分 ${decimal.format(rating.average)}`
+      : `未评级 · ${rating.sampleCount} / 20 局`;
+    const bands = find('.rating-bands');
+    bands.replaceChildren();
+    for (const band of RATING_BANDS) {
+      const item = document.createElement('span');
+      item.textContent = `${band.grade}: ${integer.format(band.min)}–${band.max == null || !Number.isFinite(band.max) ? '∞' : integer.format(band.max)}`;
+      if (band.grade === rating.grade) item.className = 'current-band';
+      bands.append(item);
+    }
+    const view = find('.achievements-view');
+    view.replaceChildren();
+    const labels = { games: '对局积累', tile: '数字突破', score: '分数突破', special: '特殊成就' };
+    const achievements = calculateAchievementProgress(records, storage.getUnlocks());
+    for (const [category, title] of Object.entries(labels)) {
+      const section = document.createElement('section');
+      const heading = document.createElement('h3'); heading.textContent = title; section.append(heading);
+      for (const achievement of achievements.filter((item) => item.category === category)) {
+        const item = document.createElement('div'); item.className = 'achievement';
+        const name = document.createElement('strong');
+        name.textContent = `${achievement.unlocked ? '✓' : '🔒'} ${achievement.name}`; item.append(name);
+        if (!achievement.hidden || achievement.unlocked) {
+          const description = document.createElement('p'); description.textContent = achievement.description; item.append(description);
+        }
+        if (typeof achievement.target === 'number' && typeof achievement.current === 'number') {
+          const progress = document.createElement('progress'); progress.max = achievement.target; progress.value = Math.min(achievement.current, achievement.target);
+          progress.setAttribute('aria-label', `${achievement.name}进度`); item.append(progress, document.createTextNode(` ${integer.format(achievement.current)} / ${integer.format(achievement.target)}`));
+        }
+        section.append(item);
+      }
+      view.append(section);
+    }
   }
 
   function renderMetrics() {
@@ -194,39 +265,6 @@ export function createPanel(storage, onRetry) {
       row.append(createCell('结束时间', dateTime(record.endedAt)),
         createCell('分数', integer.format(record.score)),
         createCell('最大数字', integer.format(record.maxTile)));
-      const action = document.createElement('td');
-      action.dataset.label = '操作';
-      if (pendingDelete === record.id) {
-        const prompt = document.createElement('span');
-        prompt.className = 'delete-prompt';
-        prompt.textContent = `删除 ${dateTime(record.endedAt)} 的 ${integer.format(record.score)} 分战绩？`;
-        const confirm = document.createElement('button');
-        confirm.type = 'button';
-        confirm.textContent = '确认删除';
-        confirm.addEventListener('click', () => {
-          try {
-            storage.deleteRecord(record.id);
-            pendingDelete = null;
-            refresh();
-            announce('已删除这条战绩。');
-          } catch (error) {
-            announce(`删除失败：${error.message}`, true);
-          }
-        });
-        const cancel = document.createElement('button');
-        cancel.type = 'button';
-        cancel.textContent = '取消';
-        cancel.addEventListener('click', () => { pendingDelete = null; renderHistory(); });
-        action.append(prompt, confirm, cancel);
-      } else {
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.textContent = '删除';
-        remove.setAttribute('aria-label', `删除 ${dateTime(record.endedAt)} 的 ${integer.format(record.score)} 分战绩`);
-        remove.addEventListener('click', () => { pendingDelete = record.id; renderHistory(); });
-        action.append(remove);
-      }
-      row.append(action);
       body.append(row);
     });
     find('.page-label').textContent = `第 ${page + 1} / ${totalPages} 页`;
@@ -249,7 +287,19 @@ export function createPanel(storage, onRetry) {
 
   function refresh() {
     try {
-      statistics = calculateStatistics(storage.listRecords());
+      const allRecords = storage.listRecords();
+      records = allRecords.filter((record) => record.qualified === true);
+      const legacy = find('.legacy-history');
+      legacy.replaceChildren();
+      const oldRecords = allRecords.filter((record) => record.qualified !== true);
+      if (!oldRecords.length) legacy.textContent = '暂无旧版战绩。';
+      for (const record of oldRecords) {
+        const row = document.createElement('p');
+        row.textContent = `${dateTime(record.endedAt)} · ${integer.format(record.score)} 分 · 最大数字 ${integer.format(record.maxTile)}`;
+        legacy.append(row);
+      }
+      statistics = calculateStatistics(records);
+      renderRatingAndAchievements();
       render();
     } catch (error) {
       announce(`读取历史失败：${error.message}`, true);
@@ -277,6 +327,7 @@ export function createPanel(storage, onRetry) {
   function close() {
     if (!opened) return;
     opened = false;
+    hideClearConfirmation(false);
     overlay.hidden = true;
     averageSizeObserver.disconnect();
     shadow.removeEventListener('keydown', isolateKeyboard);
@@ -284,6 +335,11 @@ export function createPanel(storage, onRetry) {
     entryButton.focus();
   }
 
+  findAll('[data-tab]').forEach((button) => button.addEventListener('click', () => {
+    findAll('[data-tab]').forEach((item) => item.setAttribute('aria-selected', String(item === button)));
+    find('.records-view').hidden = button.dataset.tab !== 'records';
+    find('.achievements-view').hidden = button.dataset.tab !== 'achievements';
+  }));
   entryButton.addEventListener('click', open);
   find('.close-button').addEventListener('click', close);
   find('.backdrop').addEventListener('click', close);
@@ -296,6 +352,39 @@ export function createPanel(storage, onRetry) {
   }));
 
   function findAll(selector) { return [...root.querySelectorAll(selector)]; }
+
+  function hideClearConfirmation(restoreFocus = true) {
+    find('.clear-confirmation').hidden = true;
+    find('.clear-open').setAttribute('aria-expanded', 'false');
+    find('.clear-error').hidden = true;
+    if (restoreFocus) find('.clear-open').focus();
+  }
+
+  find('.clear-open').addEventListener('click', () => {
+    find('.clear-confirmation').hidden = false;
+    find('.clear-open').setAttribute('aria-expanded', 'true');
+    find('.clear-cancel').focus();
+  });
+  find('.clear-cancel').addEventListener('click', () => hideClearConfirmation());
+  find('.clear-confirm').addEventListener('click', () => {
+    importEpoch++;
+    try {
+      onClear();
+      toastEpoch++;
+      clearTimeout(toastTimer);
+      toastTimer = null;
+      toastQueue.length = 0;
+      toast.hidden = true;
+      page = 0;
+      refresh();
+      hideClearConfirmation();
+      announce('所有数据已清除。');
+    } catch (error) {
+      const detail = find('.clear-error');
+      detail.textContent = `清除未完成：${error.message}。请重试。`;
+      detail.hidden = false;
+    }
+  });
 
   find('.export').addEventListener('click', () => {
     try {
@@ -318,8 +407,11 @@ export function createPanel(storage, onRetry) {
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
+    const epoch = importEpoch;
     try {
-      const report = storage.importBackup(await file.text());
+      const text = await file.text();
+      if (epoch !== importEpoch) return;
+      const report = storage.importBackup(text);
       refresh();
       const summary = `新增 ${report.added} 条，重复跳过 ${report.skipped} 条，冲突 ${report.conflicts} 条。`;
       announce(report.incomplete ? `导入未完成：${summary}${report.error}` : `导入完成：${summary}`, report.incomplete);
@@ -332,14 +424,16 @@ export function createPanel(storage, onRetry) {
 
   function setStatus({ status, record = null }) {
     const short = {
-      waiting: '等待新局', tracking: '记录中', saved: '已保存',
-      'read-error': '读取失败', 'save-error': '保存失败'
+      waiting: '等待新局', tracking: '记录中', saved: '已保存', invalidated: '本局已失格',
+      'read-error': '读取失败', 'save-error': '保存失败', 'clear-error': '清除未完成'
     }[status] ?? '等待新局';
     find('.entry-status').textContent = short;
     const full = {
       waiting: '等待新局。', tracking: '正在记录当前对局。', saved: '本局已保存。',
+      invalidated: '本局因使用技能失去战绩资格。',
       'read-error': '暂时无法读取游戏状态，本局尚未记录。',
-      'save-error': '本局保存失败，请保留页面并重试。'
+      'save-error': '本局保存失败，请保留页面并重试。',
+      'clear-error': '数据清除未完成，请在备份区重试清除。'
     }[status] ?? short;
     const statusElement = find('.panel-status');
     statusElement.replaceChildren(document.createTextNode(full));
@@ -351,10 +445,11 @@ export function createPanel(storage, onRetry) {
       statusElement.append(document.createTextNode(' '), retry);
     }
     if (record) {
-      showToast(`已记录：${integer.format(record.score)} 分 · 最大数字 ${integer.format(record.maxTile)}`);
+      queueToast('战绩已保存', `${integer.format(record.score)} 分 · 最大数字 ${integer.format(record.maxTile)}`);
       if (opened) refresh();
     }
   }
 
-  return { setStatus, refresh, open, close, host };
+  refresh();
+  return { setStatus, refresh, open, close, host, showToast };
 }

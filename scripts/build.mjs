@@ -4,9 +4,10 @@ import { build } from 'esbuild';
 const header = `// ==UserScript==
 // @name         2048 游戏能力追踪反馈器
 // @namespace    https://play2048.co/
-// @version      0.3.0
-// @description  自动记录正常结束的 2048 对局并在本地展示统计
+// @version      1.2.0
+// @description  记录合格 2048 对局，展示统计、评级与成就
 // @match        https://play2048.co/
+// @match        https://play2048.co/classic
 // @run-at       document-end
 // @sandbox      raw
 // @noframes

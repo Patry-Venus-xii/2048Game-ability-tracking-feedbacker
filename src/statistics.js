@@ -1,11 +1,11 @@
-function byEndTime(a, b) {
+export function byEndTime(a, b) {
   const timeDifference = Date.parse(a.endedAt) - Date.parse(b.endedAt);
   if (timeDifference !== 0) return timeDifference;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
 export function calculateStatistics(records) {
-  const ordered = [...records].sort(byEndTime);
+  const ordered = records.filter((record) => record.qualified === true).sort(byEndTime);
   const count = ordered.length;
   const totalScore = ordered.reduce((sum, record) => sum + record.score, 0);
   const recentRecords = ordered.slice(-100);
@@ -46,4 +46,28 @@ export function calculateStatistics(records) {
     distribution: [...groups].sort(([a], [b]) => a - b).map(([tile, games]) => ({ tile, games })),
     history: ordered.reverse()
   };
+}
+
+export const RATING_BANDS = Object.freeze([
+  { grade: 'C−', min: 0, max: 2000 },
+  { grade: 'C', min: 2000, max: 5000 },
+  { grade: 'C+', min: 5000, max: 8000 },
+  { grade: 'B−', min: 8000, max: 12000 },
+  { grade: 'B', min: 12000, max: 16000 },
+  { grade: 'B+', min: 16000, max: 20000 },
+  { grade: 'A−', min: 20000, max: 32000 },
+  { grade: 'A', min: 32000, max: 48000 },
+  { grade: 'A+', min: 48000, max: 72000 },
+  { grade: 'S', min: 72000, max: 100000 },
+  { grade: 'SS', min: 100000, max: 140000 },
+  { grade: 'SSS', min: 140000, max: null }
+]);
+
+export function calculateRating(records) {
+  const recent = records.filter((record) => record.qualified === true).sort(byEndTime).slice(-20);
+  const sampleCount = recent.length;
+  if (sampleCount < 20) return { grade: null, average: null, sampleCount, rated: false };
+  const average = recent.reduce((sum, record) => sum + record.score, 0) / 20;
+  const grade = [...RATING_BANDS].reverse().find((band) => average >= band.min).grade;
+  return { grade, average, sampleCount, rated: true };
 }

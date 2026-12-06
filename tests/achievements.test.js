@@ -1,0 +1,209 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ACHIEVEMENTS, createGameAchievementState, advanceGameAchievements,
+  evaluateTerminalAchievements, calculateAchievementProgress
+} from '../src/achievements.js';
+
+const empty = Array.from({ length: 4 }, () => [null, null, null, null]);
+const fullWithMoves = Array.from({ length: 4 }, () => [4, 4, 4, 4]);
+const dead = [
+  [2, 4, 8, 16],
+  [32, 64, 128, 256],
+  [4, 8, 16, 32],
+  [64, 128, 256, 512]
+];
+
+function record(index, extras = {}) {
+  return {
+    id: `game-${String(index).padStart(4, '0')}`, source: 'test',
+    endedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString(),
+    score: 0, maxTile: 2, qualified: true, ...extras
+  };
+}
+
+function status(records, id, unlocked = []) {
+  return calculateAchievementProgress(records, unlocked).find((item) => item.id === id);
+}
+
+function step(state, operationId, overrides = {}) {
+  return advanceGameAchievements(state, {
+    operationId, beforeBoard: empty, afterBoard: empty, mergeProducts: [], score: 0,
+    ...overrides
+  });
+}
+
+test('all 30 achievements have stable unique IDs and the specified groups', () => {
+  assert.equal(ACHIEVEMENTS.length, 30);
+  assert.equal(new Set(ACHIEVEMENTS.map((item) => item.id)).size, 30);
+  assert.deepEqual(['games', 'tile', 'score', 'special'].map((category) =>
+    ACHIEVEMENTS.filter((item) => item.category === category).length), [6, 6, 6, 12]);
+});
+
+test('six game milestones unlock at their exact eligible count and exclude old records', () => {
+  for (const target of [10, 50, 100, 200, 500, 1000]) {
+    const records = Array.from({ length: target }, (_, index) => record(index));
+    assert.equal(status(records.slice(0, -1), `games-${target}`).unlocked, false);
+    assert.equal(status(records, `games-${target}`).unlocked, true);
+    assert.equal(status(records, `games-${target}`).current, target);
+  }
+  assert.equal(status([record(0, { qualified: undefined })], 'games-10').current, 0);
+});
+
+test('six tile and six score milestones unlock at exact thresholds', () => {
+  for (const target of [512, 1024, 2048, 4096, 8192, 16384]) {
+    assert.equal(status([record(0, { maxTile: target / 2 })], `tile-${target}`).unlocked, false);
+    assert.equal(status([record(0, { maxTile: target })], `tile-${target}`).unlocked, true);
+    assert.equal(status([record(0, { maxTile: target })], `tile-${target}`).current, null);
+  }
+  for (const target of [5000, 15000, 30000, 60000, 120000, 200000]) {
+    assert.equal(status([record(0, { score: target - 1 })], `score-${target}`).unlocked, false);
+    assert.equal(status([record(0, { score: target })], `score-${target}`).unlocked, true);
+    assert.equal(status([record(0, { score: target })], `score-${target}`).current, target);
+  }
+});
+
+test('tile milestones unlock during an operation at each threshold and remain unlocked', () => {
+  let state = createGameAchievementState();
+  for (const target of [512, 1024, 2048, 4096, 8192, 16384]) {
+    const below = empty.map((row) => [...row]);
+    below[0][0] = target / 2;
+    const before = step(state, `before-${target}`, { afterBoard: below });
+    assert.equal(before.unlocked.includes(`tile-${target}`), false);
+    state = before.state;
+    const reached = empty.map((row) => [...row]);
+    reached[0][0] = target;
+    const result = step(state, `reach-${target}`, { beforeBoard: below, afterBoard: reached });
+    assert.equal(result.unlocked.includes(`tile-${target}`), true);
+    state = result.state;
+    assert.equal(step(state, `repeat-${target}`, { afterBoard: reached }).unlocked.includes(`tile-${target}`), false);
+  }
+  assert.equal(state.unlocked.filter((id) => id.startsWith('tile-')).length, 6);
+});
+
+test('hundred 2048 games and longest ten-game streak use valid terminal order', () => {
+  const hundred = Array.from({ length: 100 }, (_, index) => record(index, { maxTile: 2048 }));
+  assert.equal(status(hundred.slice(0, -1), 'hundred-2048').unlocked, false);
+  assert.equal(status(hundred, 'hundred-2048').unlocked, true);
+  assert.equal(status(hundred, 'hundred-2048').current, 100);
+  const streak = Array.from({ length: 10 }, (_, index) => record(index, { maxTile: 2048 }));
+  assert.equal(status(streak.slice(0, -1), 'streak-10').unlocked, false);
+  assert.equal(status([...streak, record(10)].reverse(), 'streak-10').unlocked, true);
+  assert.equal(status([...streak, record(10)], 'streak-10').current, 10);
+  assert.equal(status([...streak.slice(0, 5), record(5), ...streak.slice(6)], 'streak-10').unlocked, false);
+});
+
+test('three 1024 products before the first 2048 satisfy 群龙无首, including later 2048', () => {
+  let result = step(createGameAchievementState(), 'a', { mergeProducts: [1024, 1024] });
+  result = step(result.state, 'b', { mergeProducts: [1024] });
+  assert.deepEqual(result.unlocked, ['three-1024']);
+  result = step(result.state, 'c', { mergeProducts: [2048] });
+  assert.equal(result.state.unlocked.includes('three-1024'), true);
+  let tied = step(createGameAchievementState(), 'a', { mergeProducts: [1024, 1024] });
+  tied = step(tied.state, 'b', { mergeProducts: [1024, 2048] });
+  assert.equal(tied.state.unlocked.includes('three-1024'), false);
+});
+
+test('游龙 uses post-operation score and 双子星 counts products of one operation', () => {
+  assert.deepEqual(step(createGameAchievementState(), 'a', {
+    mergeProducts: [2048, 4], score: 19999
+  }).unlocked, ['under-20000']);
+  assert.deepEqual(step(createGameAchievementState(), 'a', {
+    mergeProducts: [2048], score: 20000
+  }).unlocked, []);
+  assert.deepEqual(step(createGameAchievementState(), 'a', {
+    mergeProducts: [2048, 2048], score: 20000
+  }).unlocked, ['double-2048']);
+  let one = step(createGameAchievementState(), 'a', { mergeProducts: [2048], score: 30000 });
+  one = step(one.state, 'b', { mergeProducts: [2048], score: 40000 });
+  assert.equal(one.state.unlocked.includes('double-2048'), false);
+});
+
+test('九尾 counts an escape only when the spawned after-board has an empty cell, once per operation', () => {
+  const after = fullWithMoves.map((row) => [...row]);
+  after[0][0] = null;
+  let state = createGameAchievementState();
+  for (let index = 0; index < 8; index += 1) {
+    state = step(state, index, { beforeBoard: fullWithMoves, afterBoard: after }).state;
+  }
+  assert.equal(state.escapes, 8);
+  const ninth = step(state, 8, { beforeBoard: fullWithMoves, afterBoard: after });
+  assert.deepEqual(ninth.unlocked, ['nine-escapes']);
+  const duplicate = step(ninth.state, 8, { beforeBoard: fullWithMoves, afterBoard: after });
+  assert.equal(duplicate.state.escapes, 9);
+  assert.deepEqual(duplicate.unlocked, []);
+  assert.equal(step(createGameAchievementState(), 1, {
+    beforeBoard: fullWithMoves, afterBoard: fullWithMoves
+  }).state.escapes, 0);
+});
+
+test('穿云箭 checks four equal non-2 cells in a post-operation row or column', () => {
+  assert.deepEqual(step(createGameAchievementState(), 'a', { afterBoard: fullWithMoves }).unlocked,
+    ['straight-four']);
+  const twos = empty.map((row) => [...row]);
+  twos[0] = [2, 2, 2, 2];
+  assert.deepEqual(step(createGameAchievementState(), 'a', { afterBoard: twos }).unlocked, []);
+  const column = empty.map((row) => [...row]);
+  for (const row of column) row[2] = 8;
+  assert.deepEqual(step(createGameAchievementState(), 'a', { afterBoard: column }).unlocked,
+    ['straight-four']);
+});
+
+test('five terminal special achievements require their exact board evidence', () => {
+  assert.equal(evaluateTerminalAchievements(record(0, { maxTile: 128 })).includes('under-256'), true);
+  assert.equal(evaluateTerminalAchievements(record(0, { maxTile: 256 })).includes('under-256'), false);
+  assert.equal(evaluateTerminalAchievements(record(0, { maxTile: 2, qualified: false })).length, 0);
+  assert.equal(evaluateTerminalAchievements(record(0, { maxTile: 512,
+    evidence: { terminalBoard: dead, firstFullBoardNoMoves: true }
+  })).includes('first-full-dead'), true);
+  assert.equal(evaluateTerminalAchievements(record(0, { maxTile: 512,
+    evidence: { terminalBoard: dead, firstFullBoardNoMoves: false }
+  })).includes('first-full-dead'), false);
+  assert.equal(evaluateTerminalAchievements(record(0, { maxTile: 512,
+    evidence: { terminalBoard: empty }
+  })).includes('one-two'), true);
+  const twoTwos = empty.map((row) => [...row]);
+  twoTwos[0][0] = 2;
+  twoTwos[0][1] = 2;
+  assert.equal(evaluateTerminalAchievements(record(0, { maxTile: 512,
+    evidence: { terminalBoard: twoTwos }
+  })).includes('one-two'), false);
+  const eight = empty.map((row) => [...row]);
+  eight[0] = [128, 128, 128, 128];
+  eight[1] = [128, 128, 128, 128];
+  assert.equal(evaluateTerminalAchievements(record(0, { maxTile: 128,
+    evidence: { terminalBoard: eight }
+  })).includes('eight-128'), true);
+  eight[1][3] = 64;
+  assert.equal(evaluateTerminalAchievements(record(0, { maxTile: 128,
+    evidence: { terminalBoard: eight }
+  })).includes('eight-128'), false);
+  const center = fullWithMoves.map((row) => [...row]);
+  for (const [row, column] of [[1, 1], [1, 2], [2, 1], [2, 2]]) center[row][column] = 2;
+  assert.equal(evaluateTerminalAchievements(record(0, { maxTile: 4,
+    evidence: { terminalBoard: center }
+  })).includes('center-small'), true);
+  center[0][0] = 2;
+  center[1][1] = 4;
+  assert.equal(evaluateTerminalAchievements(record(0, { maxTile: 4,
+    evidence: { terminalBoard: center }
+  })).includes('center-small'), false);
+});
+
+test('first full board determines 天妒 and later dead full board cannot replace it', () => {
+  let state = step(createGameAchievementState(), 'a', { afterBoard: fullWithMoves }).state;
+  state = step(state, 'b', { beforeBoard: fullWithMoves, afterBoard: dead }).state;
+  assert.equal(state.firstFullBoardNoMoves, false);
+  state = step(createGameAchievementState(), 'a', { afterBoard: dead, kind: 'over' }).state;
+  assert.equal(state.firstFullBoardNoMoves, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(state)), state);
+});
+
+test('real-time unlocks come only from the permanent store', () => {
+  const good = record(0, { evidence: { operationAchievements: ['three-1024'] } });
+  assert.equal(status([good], 'three-1024').unlocked, false);
+  assert.equal(status([{ ...good, qualified: undefined }], 'three-1024').unlocked, false);
+  assert.equal(status([], 'three-1024', ['three-1024']).unlocked, true);
+  assert.equal(status([good], 'three-1024').hidden, true);
+  assert.equal(status([good], 'nine-escapes').target, null);
+});

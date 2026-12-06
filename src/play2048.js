@@ -1,19 +1,34 @@
-const PLAYING_STATES = new Set(['fresh', 'playing', 'selecting']);
+const PLAYING_STATES = new Set(['playing', 'selecting']);
+
+function powerupUses(powerups) {
+  if (!powerups || typeof powerups !== 'object' || Array.isArray(powerups)) return null;
+  let total = 0;
+  for (const value of Object.values(powerups)) {
+    if (!value || !Number.isSafeInteger(value.usesCount) || value.usesCount < 0) return null;
+    total += value.usesCount;
+  }
+  return Number.isSafeInteger(total) ? total : null;
+}
 
 export function normalizeGame(game) {
   if (!game || typeof game !== 'object' ||
       (typeof game.id !== 'string' && typeof game.id !== 'number') ||
       !String(game.id) || !Number.isSafeInteger(game.score) || game.score < 0 ||
+      !Number.isSafeInteger(game.moveCount) || game.moveCount < 0 ||
+      !Array.isArray(game.changes) || powerupUses(game.powerups) === null ||
       !Array.isArray(game.board) || game.board.length !== 4 ||
       !game.board.every((row) => Array.isArray(row) && row.length === 4)) return null;
 
   const kind = game.state === 'gameOver' ? 'over' :
     game.state === 'gameWon' ? 'won' :
-      PLAYING_STATES.has(game.state) ? 'playing' : null;
+      game.state === 'fresh' ? 'fresh' :
+        PLAYING_STATES.has(game.state) ? 'playing' : null;
   if (!kind) return null;
 
   const cells = [];
+  const board = Array.from({ length: 4 }, () => Array(4).fill(null));
   const positions = new Set();
+  const tileValues = new Map();
   let maxTile = 0;
   for (const row of game.board) {
     for (const cell of row) {
@@ -26,17 +41,34 @@ export function normalizeGame(game) {
           !Number.isInteger(Math.log2(value))) return null;
       positions.add(`${x},${y}`);
       cells.push(`${x},${y}:${value}`);
+      board[y][x] = value;
+      if (cell.id != null) tileValues.set(cell.id, value);
       maxTile = Math.max(maxTile, value);
     }
   }
   if (!cells.length) return null;
   cells.sort();
+  const mergeProducts = [];
+  for (const change of game.changes) {
+    if (change?.type !== 'tileMerged') continue;
+    const value = tileValues.get(change.resultingTile?.tileId);
+    if (!Number.isSafeInteger(value) || value < 4 || !Number.isInteger(Math.log2(value))) return null;
+    mergeProducts.push(value);
+  }
+  const action = game.lastAction;
+  if (action !== null && action !== undefined &&
+      (!action || typeof action !== 'object' || typeof action.type !== 'string')) return null;
   return {
     siteGameId: String(game.id),
     kind,
     score: game.score,
     maxTile,
-    fingerprint: cells.join('|')
+    fingerprint: cells.join('|'),
+    board,
+    moveCount: game.moveCount,
+    skillUsed: powerupUses(game.powerups) > 0,
+    action: action?.type ?? null,
+    mergeProducts
   };
 }
 
