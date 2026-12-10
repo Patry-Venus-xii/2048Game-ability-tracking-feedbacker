@@ -76,7 +76,7 @@ test('rating waits for 20 eligible records, then uses the latest 20 by time and 
   assert.deepEqual(calculateRating([]), { grade: null, average: null, sampleCount: 0, rated: false });
   assert.equal(calculateRating(sequentialRecords(19)).rated, false);
   const twenty = sequentialRecords(20).map((item) => ({ ...item, score: 2000 }));
-  assert.deepEqual(calculateRating(twenty), { grade: 'C', average: 2000, sampleCount: 20, rated: true });
+  assert.deepEqual(calculateRating(twenty), { grade: 'C-', average: 2000, sampleCount: 20, rated: true });
   const older = { ...record('older', 1000000, 2), endedAt: '2025-01-01T00:00:00.000Z' };
   assert.equal(calculateRating([...twenty, older]).average, 2000);
   const tied = sequentialRecords(21).map((item) => ({ ...item, endedAt: '2026-01-01T00:00:00.000Z', score: 2000 }));
@@ -86,7 +86,20 @@ test('rating waits for 20 eligible records, then uses the latest 20 by time and 
 });
 
 test('all 12 rating bands use unrounded left-inclusive thresholds', () => {
-  assert.equal(RATING_BANDS.length, 12);
+  assert.deepEqual(RATING_BANDS, [
+    { grade: 'C-', min: 0, max: 6000 },
+    { grade: 'C', min: 6000, max: 12000 },
+    { grade: 'C+', min: 12000, max: 18000 },
+    { grade: 'B-', min: 18000, max: 24000 },
+    { grade: 'B', min: 24000, max: 30000 },
+    { grade: 'B+', min: 30000, max: 36000 },
+    { grade: 'A-', min: 36000, max: 42000 },
+    { grade: 'A', min: 42000, max: 48000 },
+    { grade: 'A+', min: 48000, max: 54000 },
+    { grade: 'S', min: 54000, max: 60000 },
+    { grade: 'SS', min: 60000, max: 72000 },
+    { grade: 'SSS', min: 72000, max: null }
+  ]);
   const records = sequentialRecords(20);
   for (const band of RATING_BANDS) {
     const at = records.map((item) => ({ ...item, score: band.min }));

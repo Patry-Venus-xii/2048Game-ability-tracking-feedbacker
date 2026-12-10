@@ -49,18 +49,18 @@ export function calculateStatistics(records) {
 }
 
 export const RATING_BANDS = Object.freeze([
-  { grade: 'C−', min: 0, max: 2000 },
-  { grade: 'C', min: 2000, max: 5000 },
-  { grade: 'C+', min: 5000, max: 8000 },
-  { grade: 'B−', min: 8000, max: 12000 },
-  { grade: 'B', min: 12000, max: 16000 },
-  { grade: 'B+', min: 16000, max: 20000 },
-  { grade: 'A−', min: 20000, max: 32000 },
-  { grade: 'A', min: 32000, max: 48000 },
-  { grade: 'A+', min: 48000, max: 72000 },
-  { grade: 'S', min: 72000, max: 100000 },
-  { grade: 'SS', min: 100000, max: 140000 },
-  { grade: 'SSS', min: 140000, max: null }
+  { grade: 'C-', min: 0, max: 6000 },
+  { grade: 'C', min: 6000, max: 12000 },
+  { grade: 'C+', min: 12000, max: 18000 },
+  { grade: 'B-', min: 18000, max: 24000 },
+  { grade: 'B', min: 24000, max: 30000 },
+  { grade: 'B+', min: 30000, max: 36000 },
+  { grade: 'A-', min: 36000, max: 42000 },
+  { grade: 'A', min: 42000, max: 48000 },
+  { grade: 'A+', min: 48000, max: 54000 },
+  { grade: 'S', min: 54000, max: 60000 },
+  { grade: 'SS', min: 60000, max: 72000 },
+  { grade: 'SSS', min: 72000, max: null }
 ]);
 
 export function calculateRating(records) {

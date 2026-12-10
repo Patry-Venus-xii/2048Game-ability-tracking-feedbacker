@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="2048 游戏能力追踪反馈器 v1.4：记录完整且无技能的有效对局，查看近 20 局评级、30 项成就和战绩统计，并在本地备份数据。">
+  <meta name="description" content="2048 游戏能力追踪反馈器 v1.9：记录完整且无技能的有效对局，查看近 20 局评级、30 项成就和战绩统计，并在本地备份数据。">
   <title>2048 游戏能力追踪反馈器</title>
   <style>
     /* Hallmark · v2.0.0 · theme: Arcade (dealt 1/3) · genre: playful · posture: full-palette · arcade: ember/grille · job: install · nav: compact mast · footer: direct close · signature: game board beside the local record panel */
@@ -203,7 +203,7 @@
     </div></section>
     <section class="close" aria-labelledby="close-title"><div class="wrap"><h2 class="heading-2" id="close-title">下一局开始，让结果留下来。</h2><button class="button button-md" type="button" data-open-script>查看并复制脚本</button></div></section>
   </main>
-  <footer><div class="wrap"><span>2048 游戏能力追踪反馈器 v1.4</span><a href="#install">查看安装方法</a></div></footer>
+  <footer><div class="wrap"><span>2048 游戏能力追踪反馈器 v1.9</span><a href="#install">查看安装方法</a></div></footer>
   <noscript><p class="wrap">请启用 JavaScript 后打开脚本代码。</p></noscript>
   <dialog class="script-dialog" id="script-dialog" aria-labelledby="script-dialog-title">
     <div class="dialog-head">
@@ -215,7 +215,7 @@
     <script id="userscript-source" type="text/plain">// ==UserScript==
 // @name         2048 游戏能力追踪反馈器
 // @namespace    https://play2048.co/
-// @version      1.4.0
+// @version      1.9.0
 // @description  记录合格 2048 对局，展示统计、评级与成就
 // @match        https://play2048.co/
 // @match        https://play2048.co/classic
@@ -527,18 +527,18 @@
     };
   }
   var RATING_BANDS = Object.freeze([
-    { grade: "C−", min: 0, max: 2e3 },
-    { grade: "C", min: 2e3, max: 5e3 },
-    { grade: "C+", min: 5e3, max: 8e3 },
-    { grade: "B−", min: 8e3, max: 12e3 },
-    { grade: "B", min: 12e3, max: 16e3 },
-    { grade: "B+", min: 16e3, max: 2e4 },
-    { grade: "A−", min: 2e4, max: 32e3 },
-    { grade: "A", min: 32e3, max: 48e3 },
-    { grade: "A+", min: 48e3, max: 72e3 },
-    { grade: "S", min: 72e3, max: 1e5 },
-    { grade: "SS", min: 1e5, max: 14e4 },
-    { grade: "SSS", min: 14e4, max: null }
+    { grade: "C-", min: 0, max: 6e3 },
+    { grade: "C", min: 6e3, max: 12e3 },
+    { grade: "C+", min: 12e3, max: 18e3 },
+    { grade: "B-", min: 18e3, max: 24e3 },
+    { grade: "B", min: 24e3, max: 3e4 },
+    { grade: "B+", min: 3e4, max: 36e3 },
+    { grade: "A-", min: 36e3, max: 42e3 },
+    { grade: "A", min: 42e3, max: 48e3 },
+    { grade: "A+", min: 48e3, max: 54e3 },
+    { grade: "S", min: 54e3, max: 6e4 },
+    { grade: "SS", min: 6e4, max: 72e3 },
+    { grade: "SSS", min: 72e3, max: null }
   ]);
   function calculateRating(records) {
     const recent = records.filter((record) => record.qualified === true).sort(byEndTime).slice(-20);

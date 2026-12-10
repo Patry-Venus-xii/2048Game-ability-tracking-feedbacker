@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         2048 游戏能力追踪反馈器
 // @namespace    https://play2048.co/
-// @version      1.4.0
+// @version      1.9.0
 // @description  记录合格 2048 对局，展示统计、评级与成就
 // @match        https://play2048.co/
 // @match        https://play2048.co/classic
@@ -313,18 +313,18 @@
     };
   }
   var RATING_BANDS = Object.freeze([
-    { grade: "C−", min: 0, max: 2e3 },
-    { grade: "C", min: 2e3, max: 5e3 },
-    { grade: "C+", min: 5e3, max: 8e3 },
-    { grade: "B−", min: 8e3, max: 12e3 },
-    { grade: "B", min: 12e3, max: 16e3 },
-    { grade: "B+", min: 16e3, max: 2e4 },
-    { grade: "A−", min: 2e4, max: 32e3 },
-    { grade: "A", min: 32e3, max: 48e3 },
-    { grade: "A+", min: 48e3, max: 72e3 },
-    { grade: "S", min: 72e3, max: 1e5 },
-    { grade: "SS", min: 1e5, max: 14e4 },
-    { grade: "SSS", min: 14e4, max: null }
+    { grade: "C-", min: 0, max: 6e3 },
+    { grade: "C", min: 6e3, max: 12e3 },
+    { grade: "C+", min: 12e3, max: 18e3 },
+    { grade: "B-", min: 18e3, max: 24e3 },
+    { grade: "B", min: 24e3, max: 3e4 },
+    { grade: "B+", min: 3e4, max: 36e3 },
+    { grade: "A-", min: 36e3, max: 42e3 },
+    { grade: "A", min: 42e3, max: 48e3 },
+    { grade: "A+", min: 48e3, max: 54e3 },
+    { grade: "S", min: 54e3, max: 6e4 },
+    { grade: "SS", min: 6e4, max: 72e3 },
+    { grade: "SSS", min: 72e3, max: null }
   ]);
   function calculateRating(records) {
     const recent = records.filter((record) => record.qualified === true).sort(byEndTime).slice(-20);
