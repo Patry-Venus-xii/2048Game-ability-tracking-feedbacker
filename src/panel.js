@@ -53,7 +53,7 @@ export function createPanel(storage, onRetry, onClear) {
         </header>
         <div class="tabs" role="tablist" aria-label="面板页签"><button type="button" role="tab" aria-selected="true" data-tab="records">战绩</button><button type="button" role="tab" aria-selected="false" data-tab="achievements">成就</button></div>
         <div class="content"><div class="records-view" role="tabpanel">
-          <section><h3>近期评级</h3><p class="rating-summary"></p><details><summary>查看评级标准</summary><p class="scope-note">12 档等宽展示；数字为近 20 局均分的实际区间。</p><div class="rating-axis"><ol class="rating-bands"></ol></div></details></section>
+          <section><h3>近期评级</h3><p class="rating-summary"></p><details><summary>查看评级标准</summary><p class="scope-note">12 档等宽展示；数字为近 10 局均分的实际区间。</p><div class="rating-axis"><ol class="rating-bands"></ol></div></details></section>
           <p class="message" role="status" hidden></p>
           <section aria-labelledby="overview-heading">
             <h3 id="overview-heading">全量概览</h3>
@@ -176,8 +176,8 @@ export function createPanel(storage, onRetry, onClear) {
     const label = rating.rated ? rating.grade : '未评级';
     find('.rating-badge').textContent = label;
     find('.rating-summary').textContent = rating.rated
-      ? `${label} · 近 20 局均分 ${decimal.format(rating.average)}`
-      : `未评级 · ${rating.sampleCount} / 20 局`;
+      ? `${label} · 近 10 局均分 ${decimal.format(rating.average)}`
+      : `未评级 · ${rating.sampleCount} / 10 局`;
     const bands = find('.rating-bands');
     bands.replaceChildren();
     for (const band of RATING_BANDS) {

@@ -72,17 +72,17 @@ test('ineligible records are excluded from statistics', () => {
   assert.deepEqual(result.history.map((item) => item.id), ['eligible']);
 });
 
-test('rating waits for 20 eligible records, then uses the latest 20 by time and ID', () => {
+test('rating waits for 10 eligible records, then uses the latest 10 by time and ID', () => {
   assert.deepEqual(calculateRating([]), { grade: null, average: null, sampleCount: 0, rated: false });
-  assert.equal(calculateRating(sequentialRecords(19)).rated, false);
-  const twenty = sequentialRecords(20).map((item) => ({ ...item, score: 2000 }));
-  assert.deepEqual(calculateRating(twenty), { grade: 'C-', average: 2000, sampleCount: 20, rated: true });
+  assert.deepEqual(calculateRating(sequentialRecords(9)), { grade: null, average: null, sampleCount: 9, rated: false });
+  const ten = sequentialRecords(10).map((item) => ({ ...item, score: 2000 }));
+  assert.deepEqual(calculateRating(ten), { grade: 'C-', average: 2000, sampleCount: 10, rated: true });
   const older = { ...record('older', 1000000, 2), endedAt: '2025-01-01T00:00:00.000Z' };
-  assert.equal(calculateRating([...twenty, older]).average, 2000);
-  const tied = sequentialRecords(21).map((item) => ({ ...item, endedAt: '2026-01-01T00:00:00.000Z', score: 2000 }));
+  assert.equal(calculateRating([...ten, older]).average, 2000);
+  const tied = sequentialRecords(11).map((item) => ({ ...item, endedAt: '2026-01-01T00:00:00.000Z', score: 2000 }));
   tied[0].score = 1000000;
   assert.equal(calculateRating(tied.reverse()).average, 2000);
-  assert.equal(calculateRating([...twenty, { ...older, qualified: false }]).sampleCount, 20);
+  assert.equal(calculateRating([...ten, { ...older, qualified: false }]).sampleCount, 10);
 });
 
 test('all 12 rating bands use unrounded left-inclusive thresholds', () => {
@@ -100,7 +100,7 @@ test('all 12 rating bands use unrounded left-inclusive thresholds', () => {
     { grade: 'SS', min: 60000, max: 72000 },
     { grade: 'SSS', min: 72000, max: null }
   ]);
-  const records = sequentialRecords(20);
+  const records = sequentialRecords(10);
   for (const band of RATING_BANDS) {
     const at = records.map((item) => ({ ...item, score: band.min }));
     assert.equal(calculateRating(at).grade, band.grade, `at ${band.min}`);
@@ -108,7 +108,7 @@ test('all 12 rating bands use unrounded left-inclusive thresholds', () => {
       const below = records.map((item) => ({ ...item, score: band.min }));
       below[0].score -= 1;
       assert.notEqual(calculateRating(below).grade, band.grade, `below ${band.min}`);
-      assert.equal(calculateRating(below).average, band.min - 0.05);
+      assert.equal(calculateRating(below).average, band.min - 0.1);
     }
     if (band.max != null) {
       const beyond = records.map((item) => ({ ...item, score: band.max }));

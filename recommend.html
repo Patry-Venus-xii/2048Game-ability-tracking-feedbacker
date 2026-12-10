@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="2048 游戏能力追踪反馈器 v1.9：记录完整且无技能的有效对局，查看近 20 局评级、30 项成就和战绩统计，并在本地备份数据。">
+  <meta name="description" content="2048 游戏能力追踪反馈器 v1.9.5：记录完整且无技能的有效对局，查看近 10 局评级、30 项成就和战绩统计，并在本地备份数据。">
   <title>2048 游戏能力追踪反馈器</title>
   <style>
     /* Hallmark · v2.0.0 · theme: Arcade (dealt 1/3) · genre: playful · posture: full-palette · arcade: ember/grille · job: install · nav: compact mast · footer: direct close · signature: game board beside the local record panel */
@@ -164,7 +164,7 @@
             </div>
             <div class="panel-preview" aria-hidden="true">
               <h2>我的 2048 战绩</h2>
-              <div class="preview-row"><span>近期评级</span><strong>最近 20 局均分</strong></div>
+              <div class="preview-row"><span>近期评级</span><strong>最近 10 局均分</strong></div>
               <div class="preview-row"><span>成就</span><strong>30 项挑战</strong></div>
               <div class="preview-row"><span>战绩</span><strong>趋势与历史</strong></div>
             </div>
@@ -178,7 +178,7 @@
       <h2 class="heading-2" id="features-title">从战绩到评级，再到成就。</h2>
       <div class="benefits">
         <article class="benefit"><h3 class="heading-3">合格战绩自动入档</h3><p class="body-3">完整追踪、正常结束且未用技能的对局，留下分数、最大数字和结束时间。趋势图与历史都在游戏页面。</p></article>
-        <article class="benefit"><h3 class="heading-3">最近 20 局评级</h3><p class="body-3">满 20 局有效终局后，根据最近 20 局平均分评定等级。12 档标准可在面板中展开查看。</p></article>
+        <article class="benefit"><h3 class="heading-3">最近 10 局评级</h3><p class="body-3">满 10 局有效终局后，根据最近 10 局平均分评定等级。12 档标准可在面板中展开查看。</p></article>
         <article class="benefit"><h3 class="heading-3">30 项成就挑战</h3><p class="body-3">对局积累、数字突破、分数突破和特殊成就各有目标。局内解锁会出现通知。</p></article>
       </div>
     </div></section>
@@ -203,7 +203,7 @@
     </div></section>
     <section class="close" aria-labelledby="close-title"><div class="wrap"><h2 class="heading-2" id="close-title">下一局开始，让结果留下来。</h2><button class="button button-md" type="button" data-open-script>查看并复制脚本</button></div></section>
   </main>
-  <footer><div class="wrap"><span>2048 游戏能力追踪反馈器 v1.9</span><a href="#install">查看安装方法</a></div></footer>
+  <footer><div class="wrap"><span>2048 游戏能力追踪反馈器 v1.9.5</span><a href="#install">查看安装方法</a></div></footer>
   <noscript><p class="wrap">请启用 JavaScript 后打开脚本代码。</p></noscript>
   <dialog class="script-dialog" id="script-dialog" aria-labelledby="script-dialog-title">
     <div class="dialog-head">
@@ -215,7 +215,7 @@
     <script id="userscript-source" type="text/plain">// ==UserScript==
 // @name         2048 游戏能力追踪反馈器
 // @namespace    https://play2048.co/
-// @version      1.9.0
+// @version      1.9.5
 // @description  记录合格 2048 对局，展示统计、评级与成就
 // @match        https://play2048.co/
 // @match        https://play2048.co/classic
@@ -541,10 +541,10 @@
     { grade: "SSS", min: 72e3, max: null }
   ]);
   function calculateRating(records) {
-    const recent = records.filter((record) => record.qualified === true).sort(byEndTime).slice(-20);
+    const recent = records.filter((record) => record.qualified === true).sort(byEndTime).slice(-10);
     const sampleCount = recent.length;
-    if (sampleCount < 20) return { grade: null, average: null, sampleCount, rated: false };
-    const average = recent.reduce((sum, record) => sum + record.score, 0) / 20;
+    if (sampleCount < 10) return { grade: null, average: null, sampleCount, rated: false };
+    const average = recent.reduce((sum, record) => sum + record.score, 0) / 10;
     const grade = [...RATING_BANDS].reverse().find((band) => average >= band.min).grade;
     return { grade, average, sampleCount, rated: true };
   }
@@ -1244,7 +1244,7 @@
         </header>
         <div class="tabs" role="tablist" aria-label="面板页签"><button type="button" role="tab" aria-selected="true" data-tab="records">战绩</button><button type="button" role="tab" aria-selected="false" data-tab="achievements">成就</button></div>
         <div class="content"><div class="records-view" role="tabpanel">
-          <section><h3>近期评级</h3><p class="rating-summary"></p><details><summary>查看评级标准</summary><p class="scope-note">12 档等宽展示；数字为近 20 局均分的实际区间。</p><div class="rating-axis"><ol class="rating-bands"></ol></div></details></section>
+          <section><h3>近期评级</h3><p class="rating-summary"></p><details><summary>查看评级标准</summary><p class="scope-note">12 档等宽展示；数字为近 10 局均分的实际区间。</p><div class="rating-axis"><ol class="rating-bands"></ol></div></details></section>
           <p class="message" role="status" hidden></p>
           <section aria-labelledby="overview-heading">
             <h3 id="overview-heading">全量概览</h3>
@@ -1362,7 +1362,7 @@
       const rating = calculateRating(records);
       const label = rating.rated ? rating.grade : "未评级";
       find(".rating-badge").textContent = label;
-      find(".rating-summary").textContent = rating.rated ? `${label} · 近 20 局均分 ${decimal2.format(rating.average)}` : `未评级 · ${rating.sampleCount} / 20 局`;
+      find(".rating-summary").textContent = rating.rated ? `${label} · 近 10 局均分 ${decimal2.format(rating.average)}` : `未评级 · ${rating.sampleCount} / 10 局`;
       const bands = find(".rating-bands");
       bands.replaceChildren();
       for (const band of RATING_BANDS) {

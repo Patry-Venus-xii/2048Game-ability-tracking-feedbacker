@@ -64,10 +64,10 @@ export const RATING_BANDS = Object.freeze([
 ]);
 
 export function calculateRating(records) {
-  const recent = records.filter((record) => record.qualified === true).sort(byEndTime).slice(-20);
+  const recent = records.filter((record) => record.qualified === true).sort(byEndTime).slice(-10);
   const sampleCount = recent.length;
-  if (sampleCount < 20) return { grade: null, average: null, sampleCount, rated: false };
-  const average = recent.reduce((sum, record) => sum + record.score, 0) / 20;
+  if (sampleCount < 10) return { grade: null, average: null, sampleCount, rated: false };
+  const average = recent.reduce((sum, record) => sum + record.score, 0) / 10;
   const grade = [...RATING_BANDS].reverse().find((band) => average >= band.min).grade;
   return { grade, average, sampleCount, rated: true };
 }

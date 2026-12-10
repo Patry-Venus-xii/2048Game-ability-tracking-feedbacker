@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         2048 游戏能力追踪反馈器
 // @namespace    https://play2048.co/
-// @version      1.9.0
+// @version      1.9.5
 // @description  记录合格 2048 对局，展示统计、评级与成就
 // @match        https://play2048.co/
 // @match        https://play2048.co/classic
@@ -327,10 +327,10 @@
     { grade: "SSS", min: 72e3, max: null }
   ]);
   function calculateRating(records) {
-    const recent = records.filter((record) => record.qualified === true).sort(byEndTime).slice(-20);
+    const recent = records.filter((record) => record.qualified === true).sort(byEndTime).slice(-10);
     const sampleCount = recent.length;
-    if (sampleCount < 20) return { grade: null, average: null, sampleCount, rated: false };
-    const average = recent.reduce((sum, record) => sum + record.score, 0) / 20;
+    if (sampleCount < 10) return { grade: null, average: null, sampleCount, rated: false };
+    const average = recent.reduce((sum, record) => sum + record.score, 0) / 10;
     const grade = [...RATING_BANDS].reverse().find((band) => average >= band.min).grade;
     return { grade, average, sampleCount, rated: true };
   }
@@ -1030,7 +1030,7 @@
         </header>
         <div class="tabs" role="tablist" aria-label="面板页签"><button type="button" role="tab" aria-selected="true" data-tab="records">战绩</button><button type="button" role="tab" aria-selected="false" data-tab="achievements">成就</button></div>
         <div class="content"><div class="records-view" role="tabpanel">
-          <section><h3>近期评级</h3><p class="rating-summary"></p><details><summary>查看评级标准</summary><p class="scope-note">12 档等宽展示；数字为近 20 局均分的实际区间。</p><div class="rating-axis"><ol class="rating-bands"></ol></div></details></section>
+          <section><h3>近期评级</h3><p class="rating-summary"></p><details><summary>查看评级标准</summary><p class="scope-note">12 档等宽展示；数字为近 10 局均分的实际区间。</p><div class="rating-axis"><ol class="rating-bands"></ol></div></details></section>
           <p class="message" role="status" hidden></p>
           <section aria-labelledby="overview-heading">
             <h3 id="overview-heading">全量概览</h3>
@@ -1148,7 +1148,7 @@
       const rating = calculateRating(records);
       const label = rating.rated ? rating.grade : "未评级";
       find(".rating-badge").textContent = label;
-      find(".rating-summary").textContent = rating.rated ? `${label} · 近 20 局均分 ${decimal2.format(rating.average)}` : `未评级 · ${rating.sampleCount} / 20 局`;
+      find(".rating-summary").textContent = rating.rated ? `${label} · 近 10 局均分 ${decimal2.format(rating.average)}` : `未评级 · ${rating.sampleCount} / 10 局`;
       const bands = find(".rating-bands");
       bands.replaceChildren();
       for (const band of RATING_BANDS) {
