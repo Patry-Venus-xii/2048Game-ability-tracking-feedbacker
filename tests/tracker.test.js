@@ -129,7 +129,7 @@ test('real-time unlock persists before notice and remains after later disqualifi
   const { storage, changes, makeTracker } = fixture();
   const tracker = makeTracker();
   tracker.observe(snapshot());
-  const row = [4, 4, 4, 4];
+  const row = [16, 16, 16, 16];
   tracker.observe(snapshot('playing', 1, {
     board: [row, ...freshBoard.slice(1)], mergeProducts: [4],
     fingerprint: 'four-in-row'
@@ -199,7 +199,7 @@ test('failed unlock write gives no notice and retry persists it once', () => {
   const tracker = makeTracker();
   tracker.observe(snapshot());
   failOn('achievements:unlocked');
-  const row = [4, 4, 4, 4];
+  const row = [16, 16, 16, 16];
   assert.equal(tracker.observe(snapshot('playing', 1, { board: [row, ...freshBoard.slice(1)],
     fingerprint: 'four-in-row' })), 'save-error');
   assert.equal(changes.some((event) => event.unlocked.includes('straight-four')), false);
@@ -214,7 +214,7 @@ test('a terminal move is frozen before a failed real-time unlock write', () => {
   const tracker = makeTracker();
   tracker.observe(snapshot());
   failOn('achievements:unlocked');
-  const row = [4, 4, 4, 4];
+  const row = [16, 16, 16, 16];
   assert.equal(tracker.observe(snapshot('over', 1, {
     board: [row, ...freshBoard.slice(1)], fingerprint: 'terminal-four'
   })), 'save-error');
@@ -241,7 +241,7 @@ test('failed real-time unlock survives later skill use and retries after tombsto
   const { storage, changes, makeTracker, failOn } = fixture();
   const tracker = makeTracker();
   tracker.observe(snapshot());
-  const row = [4, 4, 4, 4];
+  const row = [16, 16, 16, 16];
   failOn('achievements:unlocked');
   tracker.observe(snapshot('playing', 1, {
     board: [row, ...freshBoard.slice(1)], fingerprint: 'four-in-row'
@@ -271,7 +271,7 @@ test('unlock notice is not repeated if clearing its pending state fails', () => 
     }
     original(next);
   };
-  const row = [4, 4, 4, 4];
+  const row = [16, 16, 16, 16];
   assert.equal(tracker.observe(snapshot('playing', 1, {
     board: [row, ...freshBoard.slice(1)], fingerprint: 'four-in-row'
   })), 'save-error');

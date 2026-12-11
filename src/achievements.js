@@ -17,7 +17,8 @@ const specialAchievements = [
   ['hundred-2048', '挑灯看剑', '百局磨砺，百次登临 2048。', 'count', 100, false],
   ['streak-10', '凌波微步', '连续十局，局局合成 2048。', 'count', 10, false],
   ['three-1024', '群龙无首', '一局之中，未见 2048，先聚三枚 1024。', 'special', null, true],
-  ['under-20000', '游龙', '一局之中，以不足两万分之姿，合成 2048。', 'special', null, true],
+  // Keep the existing ID so stored permanent unlocks and backups remain readable.
+  ['under-20000', '游龙', '一局之中，首次合成 2048 的操作结算后总分不高于 20048。', 'special', null, true],
   ['under-256', '出师未捷', '一局落幕，尚未触及 256。', 'special', null, true],
   ['nine-escapes', '九尾', '一局之中，九度从满盘困局中脱身。', 'special', null, true],
   ['first-full-dead', '天妒', '初次满盘，便已无路可走。', 'special', null, true],
@@ -25,7 +26,7 @@ const specialAchievements = [
   ['eight-128', '满天星', '终局之时，至少八枚数字达到 128。', 'special', null, true],
   ['center-small', '画地为牢', '终局之时，中央四子皆不大于外围任意一子。', 'special', null, true],
   ['double-2048', '双子星', '一步之间，同时合成至少两枚 2048。', 'special', null, true],
-  ['straight-four', '穿云箭', '一局之中，四枚相同且非 2 的数字，连成一行或一列。', 'special', null, true]
+  ['straight-four', '穿云箭', '一局之中，四枚至少为 16 的相同数字，连成一行或一列。', 'special', null, true]
 ];
 
 export const ACHIEVEMENTS = Object.freeze([
@@ -73,7 +74,7 @@ function hasStraightFour(board) {
   for (let index = 0; index < 4; index += 1) {
     const row = board[index];
     const column = board.map((line) => line[index]);
-    if ([row, column].some((line) => line[0] > 2 && line.every((tile) => tile === line[0]))) return true;
+    if ([row, column].some((line) => line[0] >= 16 && line.every((tile) => tile === line[0]))) return true;
   }
   return false;
 }
@@ -119,7 +120,7 @@ export function advanceGameAchievements(previous, step) {
     if (step.score >= target) achieved.push(`score-${target}`);
   }
   if (!state.hasMerged2048 && !merged2048 && next.merged1024 >= 3) achieved.push('three-1024');
-  if (merged2048 && step.score < 20000) achieved.push('under-20000');
+  if (!state.hasMerged2048 && merged2048 && step.score <= 20048) achieved.push('under-20000');
   if (next.escapes >= 9) achieved.push('nine-escapes');
   if (mergeProducts.filter((tile) => tile === 2048).length >= 2) achieved.push('double-2048');
   if (hasStraightFour(step.afterBoard)) achieved.push('straight-four');

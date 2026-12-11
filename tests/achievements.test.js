@@ -128,13 +128,22 @@ test('three 1024 products before the first 2048 satisfy 群龙无首, including 
   assert.equal(tied.state.unlocked.includes('three-1024'), false);
 });
 
-test('游龙 uses post-operation score and 双子星 counts products of one operation', () => {
+test('游龙 requires the first 2048 merge at no more than 20048 post-operation points', () => {
   assert.equal(step(createGameAchievementState(), 'a', {
-    mergeProducts: [2048, 4], score: 19999
+    mergeProducts: [2048, 4], score: 20048
   }).unlocked.includes('under-20000'), true);
   assert.equal(step(createGameAchievementState(), 'a', {
-    mergeProducts: [2048], score: 20000
+    mergeProducts: [2048], score: 20049
   }).unlocked.includes('under-20000'), false);
+  assert.equal(step(createGameAchievementState(), 'a', {
+    mergeProducts: [1024], score: 9000
+  }).unlocked.includes('under-20000'), false);
+  assert.equal(step({ ...createGameAchievementState(), hasMerged2048: true }, 'a', {
+    mergeProducts: [2048], score: 20048
+  }).unlocked.includes('under-20000'), false);
+});
+
+test('双子星 counts 2048 products of one operation', () => {
   assert.equal(step(createGameAchievementState(), 'a', {
     mergeProducts: [2048, 2048], score: 20000
   }).unlocked.includes('double-2048'), true);
@@ -161,16 +170,28 @@ test('九尾 counts an escape only when the spawned after-board has an empty cel
   }).state.escapes, 0);
 });
 
-test('穿云箭 checks four equal non-2 cells in a post-operation row or column', () => {
-  assert.deepEqual(step(createGameAchievementState(), 'a', { afterBoard: fullWithMoves }).unlocked,
+test('穿云箭 requires four equal cells of at least 16 in a post-operation row or column', () => {
+  for (const value of [2, 4, 8]) {
+    const below = empty.map((row) => [...row]);
+    below[0] = [value, value, value, value];
+    assert.deepEqual(step(createGameAchievementState(), `below-${value}`, { afterBoard: below }).unlocked, []);
+  }
+  const row = empty.map((line) => [...line]);
+  row[0] = [16, 16, 16, 16];
+  assert.deepEqual(step(createGameAchievementState(), 'row', { afterBoard: row }).unlocked,
     ['straight-four']);
-  const twos = empty.map((row) => [...row]);
-  twos[0] = [2, 2, 2, 2];
-  assert.deepEqual(step(createGameAchievementState(), 'a', { afterBoard: twos }).unlocked, []);
   const column = empty.map((row) => [...row]);
-  for (const row of column) row[2] = 8;
+  for (const row of column) row[2] = 32;
   assert.deepEqual(step(createGameAchievementState(), 'a', { afterBoard: column }).unlocked,
     ['straight-four']);
+});
+
+test('changed achievement descriptions state the v2.1 thresholds', () => {
+  assert.equal(ACHIEVEMENTS.find((item) => item.name === '游龙').description,
+    '一局之中，首次合成 2048 的操作结算后总分不高于 20048。');
+  assert.equal(ACHIEVEMENTS.find((item) => item.name === '穿云箭').description,
+    '一局之中，四枚至少为 16 的相同数字，连成一行或一列。');
+  assert.equal(status([], 'under-20000', ['under-20000']).unlocked, true);
 });
 
 test('five terminal special achievements require their exact board evidence', () => {

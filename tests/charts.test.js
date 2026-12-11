@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderTrendChart } from '../src/charts.js';
+import { renderDistributionChart, renderTrendChart } from '../src/charts.js';
 import { calculateStatistics } from '../src/statistics.js';
 
 class Element {
@@ -20,6 +20,11 @@ class Element {
     this.textContent = '';
   }
   addEventListener(name, listener) { this.listeners.set(name, listener); }
+  getBoundingClientRect() { return { left: 0, width: 700 }; }
+  focus() {
+    this.focused = true;
+    this.listeners.get('focus')?.();
+  }
 }
 
 function descendants(element, tagName) {
@@ -33,17 +38,19 @@ function byClass(element, className) {
     .filter((child) => child.getAttribute('class')?.split(' ').includes(className));
 }
 
-function draw(points, averages) {
+function draw(points, averages, options = {}, width = 700) {
   const originalDocument = globalThis.document;
   globalThis.document = { createElementNS: (_namespace, name) => new Element(name) };
   const container = new Element('div');
+  container.clientWidth = width;
   const selected = [];
   try {
-    renderTrendChart(container, points, averages, (point) => selected.push(point.index));
+    const selectedId = renderTrendChart(container, points, averages,
+      (point) => selected.push(point.index), options);
+    return { container, selected, selectedId };
   } finally {
     globalThis.document = originalDocument;
   }
-  return { container, selected };
 }
 
 function point(index, score) {
@@ -110,4 +117,61 @@ test('changing visible range keeps both full-history reference values', () => {
   }
   assert.equal(descendants(all, 'circle').length, 101);
   assert.equal(descendants(recent, 'circle').length, 100);
+});
+
+test('pointer and keyboard selection expose the same point details', () => {
+  const { container, selected } = draw([point(1, 100), point(2, 200), point(3, 300)],
+    { average: 200, recent100Average: 200 });
+  const chart = descendants(container, 'svg')[0];
+  chart.listeners.get('pointerdown')({ clientX: 370 });
+  assert.equal(selected.at(-1), 2);
+  assert.match(chart.getAttribute('aria-label'), /当前第 2 局，200\.0 分/);
+  const event = { key: 'ArrowRight', prevented: false, stopped: false,
+    preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } };
+  chart.listeners.get('keydown')(event);
+  assert.equal(selected.at(-1), 3);
+  assert.equal(event.prevented, true);
+  assert.equal(event.stopped, true);
+  descendants(container, 'circle')[0].listeners.get('pointerenter')();
+  assert.equal(selected.at(-1), 1);
+});
+
+test('range redraw retains a selected game and restores chart focus when requested', () => {
+  const averages = { average: 200, recent100Average: 200 };
+  const all = draw([point(1, 100), point(2, 200), point(3, 300)], averages,
+    { selectedId: '2', restoreFocus: true });
+  assert.equal(all.selectedId, '2');
+  assert.equal(all.selected.at(-1), 2);
+  assert.equal(descendants(all.container, 'svg')[0].focused, true);
+  const recent = draw([point(2, 200), point(3, 300)], averages, { selectedId: all.selectedId });
+  assert.equal(recent.selectedId, '2');
+  assert.equal(recent.selected.at(-1), 2);
+  assert.equal(descendants(recent.container, 'svg')[0].focused, undefined);
+  const missing = draw([point(3, 300)], averages, { selectedId: '2' });
+  assert.equal(missing.selectedId, '3');
+  assert.equal(missing.selected.at(-1), 3);
+});
+
+test('narrow charts keep readable SVG coordinates and compact reference labels', () => {
+  const { container } = draw([point(1, 100), point(2, 200)],
+    { average: 150, recent100Average: 175 }, {}, 320);
+  const chart = descendants(container, 'svg')[0];
+  assert.equal(chart.getAttribute('viewBox'), '0 0 320 240');
+  assert.match(byClass(container, 'global-average-label')[0].textContent, /^全局 /);
+  assert.match(byClass(container, 'recent-average-label')[0].textContent, /^近百局 /);
+
+  const distribution = new Element('div');
+  distribution.clientWidth = 320;
+  const originalDocument = globalThis.document;
+  globalThis.document = { createElementNS: (_namespace, name) => new Element(name) };
+  try {
+    renderDistributionChart(distribution, [{ tile: 2048, games: 12 }]);
+  } finally {
+    globalThis.document = originalDocument;
+  }
+  const bars = descendants(distribution, 'svg');
+  assert.equal(bars[0].getAttribute('viewBox'), '0 0 320 48');
+  const count = byClass(distribution, 'bar-count')[0];
+  assert.equal(count.textContent, '12 局');
+  assert.ok(Number(count.getAttribute('x')) < 320);
 });

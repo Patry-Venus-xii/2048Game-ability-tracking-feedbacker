@@ -11,14 +11,21 @@ function coordinate(value, min, max, start, end) {
   return start + ((value - min) / (max - min)) * (end - start);
 }
 
-export function renderTrendChart(container, points, { average, recent100Average }, onSelect) {
+function chartWidth(container) {
+  const available = container.clientWidth || (globalThis.innerWidth ? globalThis.innerWidth - 64 : 700);
+  return Math.min(700, Math.max(280, available));
+}
+
+export function renderTrendChart(container, points, { average, recent100Average }, onSelect,
+  { selectedId = null, restoreFocus = false } = {}) {
   container.replaceChildren();
   if (!points.length) {
     container.textContent = '暂无成绩变化数据。';
-    return;
+    return null;
   }
 
-  const width = 700;
+  const width = chartWidth(container);
+  const compact = width < 480;
   const height = 240;
   const left = 58;
   const right = 20;
@@ -38,7 +45,7 @@ export function renderTrendChart(container, points, { average, recent100Average 
     coordinate(point.index, firstIndex, lastIndex, left, width - right);
   const y = (value) => coordinate(value, min, max, height - bottom, top);
   const chart = svgElement('svg', { viewBox: `0 0 ${width} ${height}`, role: 'group',
-    'aria-label': '成绩变化图。聚焦后可用左右方向键查看对局。', tabindex: 0 });
+    'aria-label': '成绩变化图。使用左右方向键查看对局。', tabindex: 0 });
 
   for (const [value, label] of [[max, Math.round(max)], [min, Math.round(min)]]) {
     const line = svgElement('line', { x1: left, y1: y(value), x2: width - right, y2: y(value), class: 'grid-line' });
@@ -50,12 +57,14 @@ export function renderTrendChart(container, points, { average, recent100Average 
   const sharedAverage = average !== null && average === recent100Average;
   const references = sharedAverage
     ? [{ value: average, lineClass: 'shared-average-line', labelClass: 'global-average-label',
-      label: `全局 / 近 100 局均值 ${decimal.format(average)}`, anchor: 'start', labelX: left + 6 }]
+      label: compact ? `全局/近百局 ${decimal.format(average)}` : `全局 / 近 100 局均值 ${decimal.format(average)}`,
+      anchor: 'start', labelX: left + 6 }]
     : [
       { value: average, lineClass: 'global-average-line', labelClass: 'global-average-label',
-        label: average === null ? '' : `全局均值 ${decimal.format(average)}`, anchor: 'start', labelX: left + 6 },
+        label: average === null ? '' : `${compact ? '全局' : '全局均值'} ${decimal.format(average)}`,
+        anchor: 'start', labelX: left + 6 },
       { value: recent100Average, lineClass: 'recent-average-line', labelClass: 'recent-average-label',
-        label: recent100Average === null ? '' : `近 100 局均值 ${decimal.format(recent100Average)}`,
+        label: recent100Average === null ? '' : `${compact ? '近百局' : '近 100 局均值'} ${decimal.format(recent100Average)}`,
         anchor: 'end', labelX: width - right - 6 }
     ];
   for (const reference of references) {
@@ -78,12 +87,12 @@ export function renderTrendChart(container, points, { average, recent100Average 
     chart.append(scorePath);
   }
 
-  let selected = points.length - 1;
+  const previousIndex = points.findIndex((point) => point.id === selectedId);
+  let selected = previousIndex < 0 ? points.length - 1 : previousIndex;
   const dots = points.map((point, index) => {
     const dot = svgElement('circle', { cx: x(point), cy: y(point.score), r: points.length === 1 ? 5 : 3,
-      class: 'score-dot' });
+      class: 'score-dot', 'aria-hidden': 'true' });
     dot.addEventListener('pointerenter', () => select(index));
-    dot.addEventListener('click', () => select(index));
     chart.append(dot);
     return dot;
   });
@@ -91,12 +100,22 @@ export function renderTrendChart(container, points, { average, recent100Average 
   function select(index) {
     selected = index;
     dots.forEach((dot, position) => dot.setAttribute('r', position === index ? '6' : '3'));
+    chart.setAttribute('aria-label', `成绩变化图，当前第 ${points[index].index} 局，${decimal.format(points[index].score)} 分。使用左右方向键切换对局。`);
     onSelect(points[index]);
   }
+  chart.addEventListener('pointerdown', (event) => {
+    const bounds = chart.getBoundingClientRect();
+    if (!bounds.width) return;
+    const position = (event.clientX - bounds.left) / bounds.width * width;
+    const nearest = points.reduce((best, point, index) =>
+      Math.abs(x(point) - position) < Math.abs(x(points[best]) - position) ? index : best, 0);
+    select(nearest);
+  });
   chart.addEventListener('focus', () => select(selected));
   chart.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
+      event.stopPropagation();
       select(Math.max(0, Math.min(points.length - 1, selected + (event.key === 'ArrowRight' ? 1 : -1))));
     }
   });
@@ -109,6 +128,8 @@ export function renderTrendChart(container, points, { average, recent100Average 
   lastLabel.textContent = String(lastIndex);
   chart.append(firstLabel, lastLabel);
   container.append(chart);
+  if (restoreFocus) chart.focus();
+  return points[selected].id;
 }
 
 export function renderDistributionChart(container, groups) {
@@ -118,7 +139,7 @@ export function renderDistributionChart(container, groups) {
     return;
   }
 
-  const width = 700;
+  const width = chartWidth(container);
   const rowHeight = 36;
   const height = groups.length * rowHeight + 12;
   const labelWidth = 78;

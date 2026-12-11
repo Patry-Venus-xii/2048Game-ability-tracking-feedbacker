@@ -42,7 +42,7 @@ export function createPanel(storage, onRetry, onClear) {
     <div class="entry">
       <button class="open-button" type="button">我的战绩</button>
       <span class="rating-badge">未评级</span><span class="entry-status" role="status">等待新局</span>
-      <div class="toast" role="status" aria-live="polite" aria-atomic="true" hidden><span class="toast-title"></span><strong class="toast-text"></strong><span class="toast-description" hidden></span></div>
+      <div class="toast" role="status" aria-live="polite" aria-atomic="true" hidden><span class="toast-title"></span><strong class="toast-text"></strong><span class="toast-description" hidden></span><span class="toast-timer" aria-hidden="true"></span></div>
     </div>
     <div class="overlay" hidden>
       <div class="backdrop"></div>
@@ -51,15 +51,10 @@ export function createPanel(storage, onRetry, onClear) {
           <div><p class="eyebrow">本地战绩</p><h2>我的 2048 战绩</h2><p class="panel-status">等待新局</p></div>
           <button class="close-button" type="button" aria-label="关闭战绩面板">关闭</button>
         </header>
-        <div class="tabs" role="tablist" aria-label="面板页签"><button type="button" role="tab" aria-selected="true" data-tab="records">战绩</button><button type="button" role="tab" aria-selected="false" data-tab="achievements">成就</button></div>
-        <div class="content"><div class="records-view" role="tabpanel">
-          <section><h3>近期评级</h3><p class="rating-summary"></p><details><summary>查看评级标准</summary><p class="scope-note">12 档等宽展示；数字为近 10 局均分的实际区间。</p><div class="rating-axis"><ol class="rating-bands"></ol></div></details></section>
+        <div class="tabs" role="tablist" aria-label="面板页签" data-selected="records"><span class="tab-indicator" aria-hidden="true"></span><button id="records-tab" type="button" role="tab" aria-selected="true" aria-controls="records-panel" tabindex="0" data-tab="records">战绩</button><button id="achievements-tab" type="button" role="tab" aria-selected="false" aria-controls="achievements-panel" tabindex="-1" data-tab="achievements">成就</button></div>
+        <div class="content"><div id="records-panel" class="records-view" role="tabpanel" aria-labelledby="records-tab">
+          <section class="rating-overview" aria-labelledby="rating-heading"><h3 id="rating-heading">近期评级</h3><p class="rating-summary"></p><p class="rating-current-summary"></p><div class="key-metrics" aria-label="关键战绩"></div><details><summary>查看评级标准</summary><p class="scope-note">12 档等宽展示；数字为近 10 局均分的实际区间。</p><div class="rating-axis"><ol class="rating-bands"></ol></div></details></section>
           <p class="message" role="status" hidden></p>
-          <section aria-labelledby="overview-heading">
-            <h3 id="overview-heading">全量概览</h3>
-            <div class="metrics"></div>
-            <p class="scope-note">统计仅包含正常结束的对局。请在单个游戏标签页中使用。</p>
-          </section>
           <section aria-labelledby="trend-heading">
             <div class="section-heading"><h3 id="trend-heading">成绩变化</h3>
               <div class="segmented" aria-label="成绩变化范围">
@@ -70,6 +65,11 @@ export function createPanel(storage, onRetry, onClear) {
             <p class="chart-note">横轴为有效对局序号；参考线显示全局和近 100 局平均分。</p>
             <div class="legend"><span><i class="legend-score"></i>单局分数</span><span class="legend-global"><i class="legend-global-average"></i><span class="legend-label"></span></span><span class="legend-recent"><i class="legend-recent-average"></i><span class="legend-label"></span></span></div>
             <div class="trend-chart chart"></div><p class="point-detail" role="status"></p>
+          </section>
+          <section aria-labelledby="overview-heading">
+            <h3 id="overview-heading">全量概览</h3>
+            <div class="metrics"></div>
+            <p class="scope-note">统计仅包含正常结束的对局。请在单个游戏标签页中使用。</p>
           </section>
           <section aria-labelledby="distribution-heading">
             <h3 id="distribution-heading">每局最大数字</h3>
@@ -86,6 +86,7 @@ export function createPanel(storage, onRetry, onClear) {
             <h3 id="backup-heading">备份与恢复</h3>
             <p class="scope-note">数据仅保存在当前浏览器的脚本存储中。清理脚本数据前请先导出备份。</p>
             <div class="backup-actions"><button class="export" type="button">导出 JSON 备份</button><label class="import-label">导入 JSON 备份<input class="import" type="file" accept=".json,application/json"></label></div>
+            <p class="backup-feedback" role="status" hidden></p>
             <div class="clear-data"><button class="clear-open" type="button" aria-expanded="false" aria-controls="clear-confirmation">清除数据</button>
               <div id="clear-confirmation" class="clear-confirmation" hidden>
                 <p>将清除全部战绩、成就和当前追踪数据，此操作不可撤销。需要保留有效战绩和成就时，请先导出备份。</p>
@@ -95,7 +96,7 @@ export function createPanel(storage, onRetry, onClear) {
               </div>
             </div>
           </section>
-        </div><div class="achievements-view" role="tabpanel" hidden></div></div>
+        </div><div id="achievements-panel" class="achievements-view" role="tabpanel" aria-labelledby="achievements-tab" hidden></div></div>
       </div>
     </div>`;
   shadow.append(root);
@@ -114,6 +115,10 @@ export function createPanel(storage, onRetry, onClear) {
   let toastEpoch = 0;
   let importEpoch = 0;
   let records = [];
+  let selectedTrendId = null;
+  let hasRenderedOpen = false;
+  let previousKeyMetrics = null;
+  let keyMetricFrames = [];
   let averageNumber = null;
   const averageSizeObserver = new ResizeObserver(fitAverageNumber);
 
@@ -141,6 +146,14 @@ export function createPanel(storage, onRetry, onClear) {
     message.classList.toggle('error', isError);
   }
 
+  function backupFeedback(text, isError = false) {
+    const feedback = find('.backup-feedback');
+    feedback.hidden = !text;
+    feedback.textContent = text;
+    feedback.classList.toggle('error', isError);
+    feedback.setAttribute('role', isError ? 'alert' : 'status');
+  }
+
   function queueToast(title, text, description = '') {
     toastQueue.push({ title, text, description });
     if (toastTimer) return;
@@ -154,6 +167,10 @@ export function createPanel(storage, onRetry, onClear) {
       const description = toast.querySelector('.toast-description');
       description.textContent = item.description;
       description.hidden = !item.description;
+      const timer = document.createElement('span');
+      timer.className = 'toast-timer';
+      timer.setAttribute('aria-hidden', 'true');
+      toast.querySelector('.toast-timer').replaceWith(timer);
       toast.classList.remove('toast-exit');
       toast.hidden = false;
       toastTimer = setTimeout(() => {
@@ -178,6 +195,10 @@ export function createPanel(storage, onRetry, onClear) {
     find('.rating-summary').textContent = rating.rated
       ? `${label} · 近 10 局均分 ${decimal.format(rating.average)}`
       : `未评级 · ${rating.sampleCount} / 10 局`;
+    const currentBand = RATING_BANDS.find((band) => band.grade === rating.grade);
+    find('.rating-current-summary').textContent = currentBand
+      ? `当前 ${label} 档：均分 ≥${integer.format(currentBand.min)}${currentBand.max === null ? '' : `，<${integer.format(currentBand.max)}`}`
+      : `再完成 ${10 - rating.sampleCount} 局有效终局后形成评级。`;
     const bands = find('.rating-bands');
     bands.replaceChildren();
     for (const band of RATING_BANDS) {
@@ -213,8 +234,13 @@ export function createPanel(storage, onRetry, onClear) {
       const heading = document.createElement('h3'); heading.textContent = title; section.append(heading);
       for (const achievement of achievements.filter((item) => item.category === category)) {
         const item = document.createElement('div'); item.className = 'achievement';
+        const state = document.createElement('span'); state.className = 'achievement-state';
+        state.textContent = achievement.unlocked ? '已解锁' : '未解锁';
         const name = document.createElement('strong');
-        name.textContent = `${achievement.unlocked ? '✓' : '🔒'} ${achievement.name}`; item.append(name);
+        name.className = 'achievement-name';
+        name.textContent = achievement.name;
+        item.classList.toggle('unlocked', achievement.unlocked);
+        item.append(state, name);
         if (!achievement.hidden || achievement.unlocked) {
           const description = document.createElement('p'); description.textContent = achievement.description; item.append(description);
         }
@@ -263,6 +289,41 @@ export function createPanel(storage, onRetry, onClear) {
     fitAverageNumber();
   }
 
+  function renderKeyMetrics() {
+    const values = [statistics.count, statistics.bestScore, statistics.average];
+    const definitions = [
+      ['有效局数', values[0], integer],
+      ['历史最高分', values[1], integer],
+      ['全局平均分', values[2], decimal]
+    ];
+    keyMetricFrames.forEach(cancelAnimationFrame);
+    keyMetricFrames = [];
+    const animate = hasRenderedOpen && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const list = find('.key-metrics');
+    list.replaceChildren();
+    definitions.forEach(([label, value, formatter], index) => {
+      const item = document.createElement('div'); item.className = 'metric';
+      const name = document.createElement('span'); name.textContent = label;
+      const number = document.createElement('strong');
+      number.textContent = metric(value, formatter);
+      item.append(name, number);
+      list.append(item);
+      const previous = previousKeyMetrics?.[index];
+      if (!animate || value === null || previous === null || previous === undefined || previous === value) return;
+      const start = performance.now();
+      const frame = (now) => {
+        const progress = Math.min(1, (now - start) / 500);
+        const eased = 1 - (1 - progress) ** 3;
+        const intermediate = previous + (value - previous) * eased;
+        number.textContent = formatter.format(formatter === integer ? Math.round(intermediate) : intermediate);
+        if (progress < 1) keyMetricFrames.push(requestAnimationFrame(frame));
+        else number.textContent = formatter.format(value);
+      };
+      keyMetricFrames.push(requestAnimationFrame(frame));
+    });
+    previousKeyMetrics = values;
+  }
+
   function renderLegend() {
     const global = find('.legend-global');
     const recent = find('.legend-recent');
@@ -299,15 +360,19 @@ export function createPanel(storage, onRetry, onClear) {
 
   function render() {
     if (!opened) return;
+    renderKeyMetrics();
     renderMetrics();
     renderLegend();
     const points = showAll ? statistics.trend : statistics.trend.slice(-100);
+    const chartHadFocus = shadow.activeElement === find('.trend-chart svg');
     find('.point-detail').textContent = '';
-    renderTrendChart(find('.trend-chart'), points, statistics, (point) => {
+    selectedTrendId = renderTrendChart(find('.trend-chart'), points, statistics, (point) => {
+      selectedTrendId = point.id;
       find('.point-detail').textContent = `第 ${point.index} 局 · ${dateTime(point.endedAt)} · ${integer.format(point.score)} 分 · 最大数字 ${integer.format(point.maxTile)}`;
-    });
+    }, { selectedId: selectedTrendId, restoreFocus: chartHadFocus });
     renderDistributionChart(find('.distribution-chart'), statistics.distribution);
     renderHistory();
+    hasRenderedOpen = true;
   }
 
   function refresh() {
@@ -316,6 +381,7 @@ export function createPanel(storage, onRetry, onClear) {
       statistics = calculateStatistics(records);
       renderRatingAndAchievements();
       render();
+      announce('');
     } catch (error) {
       announce(`读取历史失败：${error.message}`, true);
     }
@@ -325,6 +391,20 @@ export function createPanel(storage, onRetry, onClear) {
     if (event.key === 'Escape') {
       event.preventDefault();
       close();
+    } else if (event.type === 'keydown' && event.key === 'Tab') {
+      const focusable = findAll('.sheet button, .sheet input, .sheet summary, .sheet a[href], .sheet [tabindex="0"]')
+        .filter((element) => element.tabIndex >= 0 && !element.disabled && !element.closest('[hidden]') &&
+          (!element.closest('details:not([open])') || element.tagName === 'SUMMARY') &&
+          element.getClientRects().length > 0);
+      if (focusable.length) {
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = shadow.activeElement;
+        if (active === find('.sheet') || event.shiftKey && active === first || !event.shiftKey && active === last) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+      }
     }
     event.stopPropagation();
   }
@@ -333,6 +413,7 @@ export function createPanel(storage, onRetry, onClear) {
     if (opened) return;
     opened = true;
     overlay.hidden = false;
+    hasRenderedOpen = false;
     shadow.addEventListener('keydown', isolateKeyboard);
     shadow.addEventListener('keyup', isolateKeyboard);
     refresh();
@@ -344,17 +425,36 @@ export function createPanel(storage, onRetry, onClear) {
     opened = false;
     hideClearConfirmation(false);
     overlay.hidden = true;
+    keyMetricFrames.forEach(cancelAnimationFrame);
+    keyMetricFrames = [];
     averageSizeObserver.disconnect();
     shadow.removeEventListener('keydown', isolateKeyboard);
     shadow.removeEventListener('keyup', isolateKeyboard);
     entryButton.focus();
   }
 
-  findAll('[data-tab]').forEach((button) => button.addEventListener('click', () => {
-    findAll('[data-tab]').forEach((item) => item.setAttribute('aria-selected', String(item === button)));
+  function activateTab(button) {
+    findAll('[data-tab]').forEach((item) => {
+      item.setAttribute('aria-selected', String(item === button));
+      item.tabIndex = item === button ? 0 : -1;
+    });
+    find('.tabs').dataset.selected = button.dataset.tab;
     find('.records-view').hidden = button.dataset.tab !== 'records';
     find('.achievements-view').hidden = button.dataset.tab !== 'achievements';
-  }));
+    if (button.dataset.tab === 'records' && opened) render();
+  }
+  findAll('[data-tab]').forEach((button) => {
+    button.addEventListener('click', () => activateTab(button));
+    button.addEventListener('keydown', (event) => {
+      if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      event.preventDefault();
+      const tabs = findAll('[data-tab]');
+      const index = tabs.indexOf(button);
+      const next = tabs[(index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      activateTab(next);
+      next.focus();
+    });
+  });
   entryButton.addEventListener('click', open);
   find('.close-button').addEventListener('click', close);
   find('.backdrop').addEventListener('click', close);
@@ -394,6 +494,7 @@ export function createPanel(storage, onRetry, onClear) {
       refresh();
       hideClearConfirmation();
       announce('');
+      backupFeedback('');
       queueToast('清除完成', '所有数据已清除。');
     } catch (error) {
       const detail = find('.clear-error');
@@ -413,9 +514,10 @@ export function createPanel(storage, onRetry, onClear) {
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      announce('备份已导出。');
+      backupFeedback('');
+      queueToast('导出完成', 'JSON 备份已下载。');
     } catch (error) {
-      announce(`导出失败：${error.message}`, true);
+      backupFeedback(`导出失败：${error.message}。请重试。`, true);
     }
   });
 
@@ -430,9 +532,11 @@ export function createPanel(storage, onRetry, onClear) {
       const report = storage.importBackup(text);
       refresh();
       const summary = `新增 ${report.added} 条，跳过 ${report.skipped} 条，冲突 ${report.conflicts} 条。`;
-      announce(report.incomplete ? `导入未完成：${summary}${report.error}` : `导入完成：${summary}`, report.incomplete);
+      backupFeedback(report.incomplete
+        ? `导入未完成：${summary}${report.error}。请修复后重新选择备份文件。`
+        : `导入完成：${summary}`, report.incomplete);
     } catch (error) {
-      announce(`导入失败：${error.message}`, true);
+      backupFeedback(`导入失败：${error.message}。请检查文件并重试。`, true);
     } finally {
       input.value = '';
     }
@@ -441,22 +545,23 @@ export function createPanel(storage, onRetry, onClear) {
   function setStatus({ status, record = null }) {
     const short = {
       waiting: '等待新局', tracking: '记录中', saved: '已保存', invalidated: '本局已失格',
-      'read-error': '读取失败', 'save-error': '保存失败', 'clear-error': '清除未完成'
+      'read-error': '读取失败', 'startup-error': '读取失败', 'save-error': '保存失败', 'clear-error': '清除未完成'
     }[status] ?? '等待新局';
     find('.entry-status').textContent = short;
     const full = {
       waiting: '等待新局。', tracking: '正在记录当前对局。', saved: '本局已保存。',
       invalidated: '本局因使用技能失去战绩资格。',
       'read-error': '暂时无法读取游戏状态，本局尚未记录。',
+      'startup-error': '读取本地追踪状态失败，追踪尚未启动。',
       'save-error': '本局保存失败，请保留页面并重试。',
       'clear-error': '数据清除未完成，请在备份区重试清除。'
     }[status] ?? short;
     const statusElement = find('.panel-status');
     statusElement.replaceChildren(document.createTextNode(full));
-    if (status === 'save-error') {
+    if (status === 'save-error' || status === 'startup-error') {
       const retry = document.createElement('button');
       retry.type = 'button';
-      retry.textContent = '重试保存';
+      retry.textContent = status === 'save-error' ? '重试保存' : '重试读取';
       retry.addEventListener('click', onRetry);
       statusElement.append(document.createTextNode(' '), retry);
     }

@@ -193,6 +193,20 @@ test('v1.1 tile grants round-trip and a failed grant import leaves no dependent 
   assert.deepEqual(JSON.parse(storage.exportBackup()).records, [current]);
 });
 
+test('legacy special achievement IDs remain valid in v2 backups', () => {
+  const storage = createStorage(memoryApi());
+  const earlier = record('earlier');
+  earlier.evidence.operationAchievements = ['under-20000', 'straight-four'];
+  const input = backup([earlier], ['under-20000', 'straight-four']);
+  assert.equal(storage.importBackup(input).incomplete, false);
+  assert.deepEqual(storage.getUnlocks(), ['under-20000', 'straight-four']);
+  const restored = createStorage(memoryApi());
+  assert.equal(restored.importBackup(storage.exportBackup()).incomplete, false);
+  assert.deepEqual(restored.getUnlocks(), ['under-20000', 'straight-four']);
+  assert.deepEqual(restored.listRecords()[0].evidence.operationAchievements,
+    ['under-20000', 'straight-four']);
+});
+
 test('v1.3 score grant survives backup round-trip and requires its permanent grant', () => {
   const current = { ...record('score-win', 15000), qualified: true, evidence: {
     terminalBoard: [[4, 2, null, null], [null, null, null, null],

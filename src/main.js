@@ -54,14 +54,21 @@ if (location.origin === 'https://play2048.co' && ['/', '/classic'].includes(loca
     let recoveryFailed = false;
     try { if (storage.hasPendingClear()) storage.clearAllData(); }
     catch { recoveryFailed = true; suspended = true; }
-    try { panel = createPanel(storage, () => { if (!suspended) tracker?.retry(); }, clearData); }
+    try { panel = createPanel(storage, () => {
+      if (suspended) return;
+      if (tracker) tracker.retry();
+      else {
+        try { activateTracking(); panel?.setStatus({ status: 'waiting' }); }
+        catch { panel?.setStatus({ status: 'startup-error' }); }
+      }
+    }, clearData); }
     catch { /* Tracking remains available. */ }
     if (recoveryFailed) {
       panel?.setStatus({ status: 'clear-error' });
       return;
     }
     try { activateTracking(); }
-    catch { panel?.setStatus({ status: 'read-error' }); }
+    catch { panel?.setStatus({ status: 'startup-error' }); }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });

@@ -1,6 +1,6 @@
 {
   "name": "2048-ability-tracker",
-  "version": "1.9.5",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "scripts": {
