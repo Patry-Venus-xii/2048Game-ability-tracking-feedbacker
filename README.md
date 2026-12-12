@@ -36,4 +36,4 @@ npm test
 npm run build
 ```
 
-源码位于 `src/`，测试位于 `tests/`，构建脚本位于 `scripts/build.mjs`，安装文件是 `dist/2048-tracker.user.js`。v2.0 候选实现与尚待完成的真实页面验收见 `docs/v2.0/v2.0-validation.md`。
+源码位于 `src/`，测试位于 `tests/`，构建脚本位于 `scripts/build.mjs`，安装文件是 `dist/2048-tracker.user.js`。v2.1 改动与验证结果见 `docs/v2.1/v2.1-validation.md`；v2.0 界面尚待完成的真实页面验收见 `docs/v2.0/v2.0-validation.md`。
