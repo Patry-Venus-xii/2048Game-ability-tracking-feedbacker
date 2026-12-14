@@ -41,8 +41,8 @@ export function createPanel(storage, onRetry, onClear) {
   root.innerHTML = `
     <div class="entry">
       <button class="open-button" type="button">我的战绩</button>
-      <span class="rating-badge">未评级</span><span class="entry-status" role="status">等待新局</span>
-      <div class="toast" role="status" aria-live="polite" aria-atomic="true" hidden><span class="toast-title"></span><strong class="toast-text"></strong><span class="toast-description" hidden></span><span class="toast-timer" aria-hidden="true"></span></div>
+      <span class="rating-badge" data-rating-group="unrated">未评级</span><span class="entry-status" role="status">等待新局</span>
+      <div class="toast" role="status" aria-live="polite" aria-atomic="true" hidden><span class="toast-title"></span><strong class="toast-text"></strong><span class="toast-description" hidden></span><span class="toast-tiles" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="toast-timer" aria-hidden="true"></span></div>
     </div>
     <div class="overlay" hidden>
       <div class="backdrop"></div>
@@ -53,7 +53,7 @@ export function createPanel(storage, onRetry, onClear) {
         </header>
         <div class="tabs" role="tablist" aria-label="面板页签" data-selected="records"><span class="tab-indicator" aria-hidden="true"></span><button id="records-tab" type="button" role="tab" aria-selected="true" aria-controls="records-panel" tabindex="0" data-tab="records">战绩</button><button id="achievements-tab" type="button" role="tab" aria-selected="false" aria-controls="achievements-panel" tabindex="-1" data-tab="achievements">成就</button></div>
         <div class="content"><div id="records-panel" class="records-view" role="tabpanel" aria-labelledby="records-tab">
-          <section class="rating-overview" aria-labelledby="rating-heading"><h3 id="rating-heading">近期评级</h3><p class="rating-summary"></p><p class="rating-current-summary"></p><div class="key-metrics" aria-label="关键战绩"></div><details><summary>查看评级标准</summary><p class="scope-note">12 档等宽展示；数字为近 10 局均分的实际区间。</p><div class="rating-axis"><ol class="rating-bands"></ol></div></details></section>
+          <section class="rating-overview" data-rating-group="unrated" aria-labelledby="rating-heading"><h3 id="rating-heading">近期评级</h3><p class="rating-summary"><strong class="rating-grade">未评级</strong><span class="rating-summary-detail"></span></p><p class="rating-current-summary"></p><div class="key-metrics" aria-label="关键战绩"></div><details><summary>查看评级标准</summary><p class="scope-note">横轴按档位顺序排列；下方显示所选档的实际分数区间。</p><div class="rating-scale"><div class="rating-scale-labels" aria-hidden="true"></div><input class="rating-range" type="range" min="0" step="1" aria-label="查看评级档位" aria-describedby="rating-selection"><output class="rating-selection" id="rating-selection"></output></div></details></section>
           <p class="message" role="status" hidden></p>
           <section aria-labelledby="trend-heading">
             <div class="section-heading"><h3 id="trend-heading">成绩变化</h3>
@@ -119,26 +119,9 @@ export function createPanel(storage, onRetry, onClear) {
   let hasRenderedOpen = false;
   let previousKeyMetrics = null;
   let keyMetricFrames = [];
-  let averageNumber = null;
-  const averageSizeObserver = new ResizeObserver(fitAverageNumber);
-
-  function fitAverageNumber() {
-    if (!averageNumber || averageNumber.clientWidth === 0) return;
-    averageNumber.style.fontSize = '';
-    if (averageNumber.scrollWidth <= averageNumber.clientWidth) return;
-
-    let fittingSize = 1;
-    let oversizedSize = parseFloat(getComputedStyle(averageNumber).fontSize);
-    for (let step = 0; step < 10; step++) {
-      const candidate = (fittingSize + oversizedSize) / 2;
-      averageNumber.style.fontSize = `${candidate}px`;
-      if (averageNumber.scrollWidth <= averageNumber.clientWidth) fittingSize = candidate;
-      else oversizedSize = candidate;
-    }
-    averageNumber.style.fontSize = `${fittingSize}px`;
-  }
-
-  void document.fonts?.ready.then(fitAverageNumber);
+  let selectedRatingIndex = null;
+  let openingTimer = null;
+  let ratingChangeTimer = null;
 
   function announce(text, isError = false) {
     message.hidden = !text;
@@ -154,14 +137,15 @@ export function createPanel(storage, onRetry, onClear) {
     feedback.setAttribute('role', isError ? 'alert' : 'status');
   }
 
-  function queueToast(title, text, description = '') {
-    toastQueue.push({ title, text, description });
+  function queueToast(title, text, description = '', kind = '') {
+    toastQueue.push({ title, text, description, kind });
     if (toastTimer) return;
     const epoch = toastEpoch;
     const next = () => {
       if (epoch !== toastEpoch) return;
       if (!toastQueue.length) { toast.hidden = true; toastTimer = null; return; }
       const item = toastQueue.shift();
+      toast.classList.toggle('achievement-toast', item.kind === 'achievement');
       toast.querySelector('.toast-title').textContent = item.title;
       toast.querySelector('.toast-text').textContent = item.text;
       const description = toast.querySelector('.toast-description');
@@ -185,51 +169,74 @@ export function createPanel(storage, onRetry, onClear) {
   }
 
   function showToast(achievement) {
-    queueToast('成就解锁', achievement.name, achievement.description);
+    queueToast('成就解锁', achievement.name, achievement.description, 'achievement');
   }
 
-  function renderRatingAndAchievements() {
+  function ratingRange(band) {
+    return `均分 ≥${integer.format(band.min)}${band.max === null ? '' : `，<${integer.format(band.max)}`}`;
+  }
+
+  function ratingGroup(grade) {
+    return grade ? grade[0].toLowerCase() : 'unrated';
+  }
+
+  function updateRatingSelection(currentGrade) {
+    const index = selectedRatingIndex ?? 0;
+    const band = RATING_BANDS[index];
+    const range = find('.rating-range');
+    const text = `${band.grade} 档：${ratingRange(band)}`;
+    range.value = String(index);
+    range.setAttribute('aria-valuetext', `${band.grade} 档，${ratingRange(band)}`);
+    find('.rating-selection').textContent = `所选 ${text}${band.grade === currentGrade ? '（当前评级）' : ''}`;
+  }
+
+  function renderRatingAndAchievements(savedRecordId = null) {
     const rating = calculateRating(records);
     const label = rating.rated ? rating.grade : '未评级';
-    find('.rating-badge').textContent = label;
-    find('.rating-summary').textContent = rating.rated
-      ? `${label} · 近 10 局均分 ${decimal.format(rating.average)}`
-      : `未评级 · ${rating.sampleCount} / 10 局`;
+    const badge = find('.rating-badge');
+    const previousGrade = badge.dataset.grade ?? '';
+    badge.textContent = label;
+    badge.dataset.grade = rating.grade ?? '';
+    badge.dataset.ratingGroup = ratingGroup(rating.grade);
+    if (savedRecordId !== null && previousGrade !== badge.dataset.grade) {
+      badge.classList.remove('rating-change');
+      void badge.offsetWidth;
+      badge.classList.add('rating-change');
+      clearTimeout(ratingChangeTimer);
+      ratingChangeTimer = setTimeout(() => badge.classList.remove('rating-change'), 700);
+    }
+    find('.rating-overview').dataset.ratingGroup = ratingGroup(rating.grade);
+    find('.rating-grade').textContent = label;
+    find('.rating-summary-detail').textContent = rating.rated
+      ? `近 10 局均分 ${decimal.format(rating.average)}`
+      : `${rating.sampleCount} / 10 局`;
     const currentBand = RATING_BANDS.find((band) => band.grade === rating.grade);
     find('.rating-current-summary').textContent = currentBand
-      ? `当前 ${label} 档：均分 ≥${integer.format(currentBand.min)}${currentBand.max === null ? '' : `，<${integer.format(currentBand.max)}`}`
+      ? `当前 ${label} 档：${ratingRange(currentBand)}`
       : `再完成 ${10 - rating.sampleCount} 局有效终局后形成评级。`;
-    const bands = find('.rating-bands');
-    bands.replaceChildren();
-    for (const band of RATING_BANDS) {
-      const item = document.createElement('li');
-      const grade = document.createElement('strong');
-      grade.textContent = band.grade;
-      const range = document.createElement('small');
-      const lower = document.createElement('span');
-      lower.textContent = `≥${integer.format(band.min)}`;
-      range.append(lower);
-      if (band.max != null) {
-        const upper = document.createElement('span');
-        upper.textContent = `<${integer.format(band.max)}`;
-        range.append(upper);
-      }
-      item.append(grade, range);
+    const labels = find('.rating-scale-labels');
+    labels.replaceChildren();
+    RATING_BANDS.forEach((band) => {
+      const item = document.createElement('span');
+      item.className = 'rating-scale-label';
+      item.textContent = band.grade;
       if (band.grade === rating.grade) {
-        item.className = 'current-band';
-        item.setAttribute('aria-current', 'true');
+        item.classList.add('current-band');
         const current = document.createElement('span');
         current.className = 'rating-current';
         current.textContent = '当前';
         item.append(current);
       }
-      bands.append(item);
-    }
+      labels.append(item);
+    });
+    find('.rating-range').max = String(RATING_BANDS.length - 1);
+    if (selectedRatingIndex === null) selectedRatingIndex = Math.max(0, RATING_BANDS.findIndex((band) => band.grade === rating.grade));
+    updateRatingSelection(rating.grade);
     const view = find('.achievements-view');
     view.replaceChildren();
-    const labels = { games: '对局积累', tile: '数字突破', score: '分数突破', special: '特殊成就' };
+    const categories = { games: '对局积累', tile: '数字突破', score: '分数突破', special: '特殊成就' };
     const achievements = calculateAchievementProgress(records, storage.getUnlocks());
-    for (const [category, title] of Object.entries(labels)) {
+    for (const [category, title] of Object.entries(categories)) {
       const section = document.createElement('section');
       const heading = document.createElement('h3'); heading.textContent = title; section.append(heading);
       for (const achievement of achievements.filter((item) => item.category === category)) {
@@ -262,31 +269,23 @@ export function createPanel(storage, onRetry, onClear) {
       ['累计得分', integer.format(statistics.totalScore)],
       ['历史最高分', metric(statistics.bestScore)],
       ['历史最高数字', metric(statistics.maxTile)],
-      ['全局平均分 / 近 100 局平均分',
-        `${metric(statistics.average, decimal)} / ${metric(statistics.recent100Average, decimal)}`, 'metric-average'],
+      ['全局平均分', metric(statistics.average, decimal)],
       ['中位数', metric(statistics.median, decimal)],
       ['达到至少 2048', metric(statistics.rate2048, percent)],
       ['达到至少 4096', metric(statistics.rate4096, percent)]
     ];
     const list = find('.metrics');
-    averageSizeObserver.disconnect();
-    averageNumber = null;
     list.replaceChildren();
-    for (const [label, value, extraClass] of definitions) {
+    for (const [label, value] of definitions) {
       const item = document.createElement('div');
-      item.className = extraClass ? `metric ${extraClass}` : 'metric';
+      item.className = 'metric';
       const name = document.createElement('span');
       name.textContent = label;
       const number = document.createElement('strong');
       number.textContent = value;
       item.append(name, number);
       list.append(item);
-      if (extraClass === 'metric-average') {
-        averageNumber = number;
-        averageSizeObserver.observe(item);
-      }
     }
-    fitAverageNumber();
   }
 
   function renderKeyMetrics() {
@@ -337,7 +336,7 @@ export function createPanel(storage, onRetry, onClear) {
     }
   }
 
-  function renderHistory() {
+  function renderHistory(savedRecordId = null) {
     const totalPages = Math.max(1, Math.ceil(statistics.history.length / PAGE_SIZE));
     page = Math.min(page, totalPages - 1);
     const rows = statistics.history.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
@@ -348,6 +347,7 @@ export function createPanel(storage, onRetry, onClear) {
     find('.pagination').hidden = statistics.count === 0;
     rows.forEach((record) => {
       const row = document.createElement('tr');
+      if (record.id === savedRecordId) row.classList.add('history-new');
       row.append(createCell('结束时间', dateTime(record.endedAt)),
         createCell('分数', integer.format(record.score)),
         createCell('最大数字', integer.format(record.maxTile)));
@@ -358,7 +358,7 @@ export function createPanel(storage, onRetry, onClear) {
     find('.next').disabled = page + 1 >= totalPages;
   }
 
-  function render() {
+  function render(savedRecordId = null) {
     if (!opened) return;
     renderKeyMetrics();
     renderMetrics();
@@ -369,18 +369,18 @@ export function createPanel(storage, onRetry, onClear) {
     selectedTrendId = renderTrendChart(find('.trend-chart'), points, statistics, (point) => {
       selectedTrendId = point.id;
       find('.point-detail').textContent = `第 ${point.index} 局 · ${dateTime(point.endedAt)} · ${integer.format(point.score)} 分 · 最大数字 ${integer.format(point.maxTile)}`;
-    }, { selectedId: selectedTrendId, restoreFocus: chartHadFocus });
+    }, { selectedId: selectedTrendId, restoreFocus: chartHadFocus, highlightId: savedRecordId });
     renderDistributionChart(find('.distribution-chart'), statistics.distribution);
-    renderHistory();
+    renderHistory(savedRecordId);
     hasRenderedOpen = true;
   }
 
-  function refresh() {
+  function refresh({ savedRecordId = null } = {}) {
     try {
       records = storage.listRecords().filter((record) => record.qualified === true);
       statistics = calculateStatistics(records);
-      renderRatingAndAchievements();
-      render();
+      renderRatingAndAchievements(savedRecordId);
+      render(savedRecordId);
       announce('');
     } catch (error) {
       announce(`读取历史失败：${error.message}`, true);
@@ -414,6 +414,12 @@ export function createPanel(storage, onRetry, onClear) {
     opened = true;
     overlay.hidden = false;
     hasRenderedOpen = false;
+    selectedRatingIndex = null;
+    const recordsView = find('.records-view');
+    recordsView.classList.remove('opening');
+    if (!recordsView.hidden) recordsView.classList.add('opening');
+    clearTimeout(openingTimer);
+    openingTimer = setTimeout(() => recordsView.classList.remove('opening'), 650);
     shadow.addEventListener('keydown', isolateKeyboard);
     shadow.addEventListener('keyup', isolateKeyboard);
     refresh();
@@ -427,7 +433,8 @@ export function createPanel(storage, onRetry, onClear) {
     overlay.hidden = true;
     keyMetricFrames.forEach(cancelAnimationFrame);
     keyMetricFrames = [];
-    averageSizeObserver.disconnect();
+    clearTimeout(openingTimer);
+    find('.records-view').classList.remove('opening');
     shadow.removeEventListener('keydown', isolateKeyboard);
     shadow.removeEventListener('keyup', isolateKeyboard);
     entryButton.focus();
@@ -465,6 +472,10 @@ export function createPanel(storage, onRetry, onClear) {
     findAll('[data-range]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
     render();
   }));
+  find('.rating-range').addEventListener('input', (event) => {
+    selectedRatingIndex = Number(event.currentTarget.value);
+    updateRatingSelection(find('.rating-badge').dataset.grade);
+  });
 
   function findAll(selector) { return [...root.querySelectorAll(selector)]; }
 
@@ -567,7 +578,6 @@ export function createPanel(storage, onRetry, onClear) {
     }
     if (record) {
       queueToast('战绩已保存', `${integer.format(record.score)} 分 · 最大数字 ${integer.format(record.maxTile)}`);
-      if (opened) refresh();
     }
   }
 

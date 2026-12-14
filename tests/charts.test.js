@@ -152,6 +152,17 @@ test('range redraw retains a selected game and restores chart focus when request
   assert.equal(missing.selected.at(-1), 3);
 });
 
+test('a saved point is highlighted only for its requested render', () => {
+  const points = [point(1, 100), point(2, 200)];
+  const averages = { average: 150, recent100Average: 150 };
+  const saved = draw(points, averages, { highlightId: '2' }).container;
+  assert.equal(descendants(saved, 'circle').filter((dot) =>
+    dot.getAttribute('class')?.includes('new-point')).length, 1);
+  const ordinary = draw(points, averages).container;
+  assert.equal(descendants(ordinary, 'circle').filter((dot) =>
+    dot.getAttribute('class')?.includes('new-point')).length, 0);
+});
+
 test('narrow charts keep readable SVG coordinates and compact reference labels', () => {
   const { container } = draw([point(1, 100), point(2, 200)],
     { average: 150, recent100Average: 175 }, {}, 320);

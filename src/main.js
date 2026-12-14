@@ -2,7 +2,7 @@ import { createStorage } from './storage.js';
 import { createTracker } from './tracker.js';
 import { createPanel } from './panel.js';
 import { watchGame } from './play2048.js';
-import { ACHIEVEMENTS } from './achievements.js';
+import { createChangeHandler } from './change-handler.js';
 
 if (location.origin === 'https://play2048.co' && ['/', '/classic'].includes(location.pathname)) {
   const storage = createStorage({
@@ -17,16 +17,7 @@ if (location.origin === 'https://play2048.co' && ['/', '/classic'].includes(loca
     let panel = null;
     let suspended = false;
     let watching = false;
-
-    function onChange(change) {
-        if (!panel) return;
-        panel.setStatus(change);
-        if (change.record || change.status === 'invalidated' || change.unlocked?.length) panel.refresh();
-        for (const id of change.unlocked ?? []) {
-          const achievement = ACHIEVEMENTS.find((item) => item.id === id);
-          if (achievement) panel.showToast(achievement);
-        }
-    }
+    const { onChange, reset: resetChangeHandler } = createChangeHandler(() => panel);
 
     function activateTracking() {
       tracker = createTracker(storage, { onChange });
@@ -44,9 +35,11 @@ if (location.origin === 'https://play2048.co' && ['/', '/classic'].includes(loca
       suspended = true;
       if (tracker) {
         tracker.clearData();
+        resetChangeHandler();
         suspended = false;
       } else {
         storage.clearAllData();
+        resetChangeHandler();
         activateTracking();
       }
     }

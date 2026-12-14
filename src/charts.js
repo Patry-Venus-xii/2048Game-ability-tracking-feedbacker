@@ -17,7 +17,7 @@ function chartWidth(container) {
 }
 
 export function renderTrendChart(container, points, { average, recent100Average }, onSelect,
-  { selectedId = null, restoreFocus = false } = {}) {
+  { selectedId = null, restoreFocus = false, highlightId = null } = {}) {
   container.replaceChildren();
   if (!points.length) {
     container.textContent = '暂无成绩变化数据。';
@@ -91,7 +91,7 @@ export function renderTrendChart(container, points, { average, recent100Average 
   let selected = previousIndex < 0 ? points.length - 1 : previousIndex;
   const dots = points.map((point, index) => {
     const dot = svgElement('circle', { cx: x(point), cy: y(point.score), r: points.length === 1 ? 5 : 3,
-      class: 'score-dot', 'aria-hidden': 'true' });
+      class: point.id === highlightId ? 'score-dot new-point' : 'score-dot', 'aria-hidden': 'true' });
     dot.addEventListener('pointerenter', () => select(index));
     chart.append(dot);
     return dot;
