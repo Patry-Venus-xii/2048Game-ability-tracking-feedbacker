@@ -227,7 +227,7 @@ td button { margin: 2px 4px 2px 0; padding: 4px 8px; }
 .backup-feedback.error { background: var(--error-surface); color: var(--error); }
 .achievements-view section { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-content: start; gap: 12px; }
 .achievements-view section h3 { grid-column: 1 / -1; margin-bottom: 4px; }
-.achievement { align-self: start; min-width: 0; padding: 16px; border: 1px solid var(--achievement-border); border-radius: var(--radius-sm); background: var(--achievement-locked); }
+.achievement { min-width: 0; padding: 16px; border: 1px solid var(--achievement-border); border-radius: var(--radius-sm); background: var(--achievement-locked); }
 .achievement.unlocked { border-color: var(--achievement-unlocked-border); background: var(--achievement-unlocked); }
 .achievement-name { color: var(--ink); font-size: 16px; line-height: 24px; font-weight: 600; }
 .achievement-state { display: block; width: fit-content; margin-bottom: 8px; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--soft); color: var(--secondary); font-size: 12px; line-height: 16px; font-weight: 600; }
