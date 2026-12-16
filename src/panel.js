@@ -286,11 +286,26 @@ export function createPanel(storage, onRetry, onClear) {
       const recommended = recommendAchievements(achievements);
       if (recommended.length) {
         const section = document.createElement('section'); section.className = 'recommended-achievements';
-        const heading = document.createElement('h3'); heading.textContent = '近期目标'; section.append(heading);
+        section.setAttribute('aria-labelledby', 'recent-goals-heading');
+        const heading = document.createElement('h3'); heading.id = 'recent-goals-heading'; heading.textContent = '近期目标';
+        const list = document.createElement('ol'); list.className = 'recommended-goals';
+        section.append(heading, list);
         for (const item of recommended) {
-          const entry = document.createElement('p');
-          entry.textContent = `${item.name} · ${integer.format(item.current)} / ${integer.format(item.target)}，还差 ${integer.format(item.target - item.current)}`;
-          section.append(entry);
+          const entry = document.createElement('li'); entry.className = 'recommended-goal';
+          const title = document.createElement('div'); title.className = 'goal-heading';
+          const name = document.createElement('strong'); name.className = 'goal-name'; name.textContent = item.name;
+          const measure = document.createElement('span'); measure.className = 'goal-measure';
+          measure.textContent = `${integer.format(item.current)} / ${integer.format(item.target)}`;
+          title.append(name, measure);
+          const description = document.createElement('p'); description.className = 'goal-description';
+          description.textContent = item.description;
+          const progress = document.createElement('progress'); progress.className = 'goal-progress';
+          progress.max = item.target; progress.value = item.current;
+          progress.setAttribute('aria-label', `${item.name}进度`);
+          const remaining = document.createElement('span'); remaining.className = 'goal-remaining';
+          remaining.textContent = `还差 ${integer.format(item.target - item.current)}`;
+          entry.append(title, description, progress, remaining);
+          list.append(entry);
         }
         view.append(section);
       }

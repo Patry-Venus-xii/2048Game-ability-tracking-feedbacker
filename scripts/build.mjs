@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 const header = `// ==UserScript==
 // @name         2048 游戏能力追踪反馈器
 // @namespace    https://play2048.co/
-// @version      2.6.0
+// @version      2.7.0
 // @description  记录合格 2048 对局，展示统计、评级与成就
 // @match        https://play2048.co/
 // @match        https://play2048.co/classic
