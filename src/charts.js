@@ -1,5 +1,6 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const decimal = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const integer = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0 });
 
 function svgElement(name, attributes = {}) {
   const element = document.createElementNS(SVG_NS, name);
@@ -16,6 +17,29 @@ function chartWidth(container) {
   return Math.min(700, Math.max(280, available));
 }
 
+function axisBounds(values) {
+  const lowest = Math.min(...values);
+  const highest = Math.max(...values);
+  const padding = Math.max(1, (highest - lowest || Math.abs(highest)) * 0.1);
+  const lower = lowest < 0 ? lowest - padding : Math.max(0, lowest - padding);
+  const upper = highest + padding;
+  const roughStep = Math.max(1, (upper - lower) / 4);
+  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+  const scaled = roughStep / magnitude;
+  const step = (scaled <= 1 ? 1 : scaled <= 2 ? 2 : scaled <= 5 ? 5 : 10) * magnitude;
+  const min = Math.floor(lower / step) * step;
+  const max = Math.max(Math.ceil(upper / step) * step, min + 2 * step);
+  return { min, max, step };
+}
+
+function appendLegend(chart, x, y, lineClass, labelClass, label) {
+  const key = svgElement('path', { d: `M ${x} ${y - 4} L ${x + 24} ${y - 4}`,
+    class: lineClass, 'data-legend-key': 'true' });
+  const text = svgElement('text', { x: x + 30, y, class: labelClass });
+  text.textContent = label;
+  chart.append(key, text);
+}
+
 export function renderTrendChart(container, points, { average, recent100Average }, onSelect,
   { selectedId = null, restoreFocus = false, highlightId = null } = {}) {
   container.replaceChildren();
@@ -29,16 +53,12 @@ export function renderTrendChart(container, points, { average, recent100Average 
   const height = 240;
   const left = 58;
   const right = 20;
-  const top = 18;
+  const top = compact ? 62 : 46;
   const bottom = 35;
   const values = points.map((point) => point.score);
   if (average !== null) values.push(average);
   if (recent100Average !== null) values.push(recent100Average);
-  const valueMin = Math.min(...values);
-  const valueMax = Math.max(...values);
-  const padding = Math.max(1, (valueMax - valueMin || Math.abs(valueMax)) * 0.1);
-  const min = valueMin < 0 ? valueMin - padding : Math.max(0, valueMin - padding);
-  const max = valueMax + padding;
+  const { min, max, step } = axisBounds(values);
   const firstIndex = points[0].index;
   const lastIndex = points[points.length - 1].index;
   const x = (point) => firstIndex === lastIndex ? (left + width - right) / 2 :
@@ -47,36 +67,35 @@ export function renderTrendChart(container, points, { average, recent100Average 
   const chart = svgElement('svg', { viewBox: `0 0 ${width} ${height}`, role: 'group',
     'aria-label': '成绩变化图。使用左右方向键查看对局。', tabindex: 0 });
 
-  for (const [value, label] of [[max, Math.round(max)], [min, Math.round(min)]]) {
+  for (let value = min; value <= max + step / 2; value += step) {
     const line = svgElement('line', { x1: left, y1: y(value), x2: width - right, y2: y(value), class: 'grid-line' });
     const text = svgElement('text', { x: left - 8, y: y(value) + 4, 'text-anchor': 'end', class: 'axis-label' });
-    text.textContent = String(label);
+    text.textContent = integer.format(value);
     chart.append(line, text);
   }
 
   const sharedAverage = average !== null && average === recent100Average;
   const references = sharedAverage
     ? [{ value: average, lineClass: 'shared-average-line', labelClass: 'global-average-label',
-      label: compact ? `全局/近百局 ${decimal.format(average)}` : `全局 / 近 100 局均值 ${decimal.format(average)}`,
-      anchor: 'start', labelX: left + 6 }]
+      label: compact ? `全局/近百局 ${decimal.format(average)}` : `全局 / 近 100 局均值 ${decimal.format(average)}` }]
     : [
       { value: average, lineClass: 'global-average-line', labelClass: 'global-average-label',
-        label: average === null ? '' : `${compact ? '全局' : '全局均值'} ${decimal.format(average)}`,
-        anchor: 'start', labelX: left + 6 },
+        label: average === null ? '' : `${compact ? '全局' : '全局均值'} ${decimal.format(average)}` },
       { value: recent100Average, lineClass: 'recent-average-line', labelClass: 'recent-average-label',
-        label: recent100Average === null ? '' : `${compact ? '近百局' : '近 100 局均值'} ${decimal.format(recent100Average)}`,
-        anchor: 'end', labelX: width - right - 6 }
+        label: recent100Average === null ? '' : `${compact ? '近百局' : '近 100 局均值'} ${decimal.format(recent100Average)}` }
     ];
+  appendLegend(chart, 12, 16, 'score-line', 'axis-label', '单局分数');
+  let legendRow = 0;
   for (const reference of references) {
     if (reference.value === null) continue;
     const lineY = y(reference.value);
     const line = svgElement('line', { x1: left, y1: lineY, x2: width - right, y2: lineY,
       class: reference.lineClass });
-    const label = svgElement('text', { x: reference.labelX,
-      y: lineY + (reference.lineClass === 'recent-average-line' && lineY <= height - bottom - 16 ? 14 : -6),
-      'text-anchor': reference.anchor, class: reference.labelClass });
-    label.textContent = reference.label;
-    chart.append(line, label);
+    const legendX = compact || legendRow > 0 ? 12 : 150;
+    const legendY = compact ? 32 + legendRow * 16 : legendRow > 0 ? 34 : 16;
+    appendLegend(chart, legendX, legendY, reference.lineClass, reference.labelClass, reference.label);
+    chart.append(line);
+    legendRow++;
   }
 
   if (points.length > 1) {

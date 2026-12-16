@@ -38,6 +38,16 @@ function byClass(element, className) {
     .filter((child) => child.getAttribute('class')?.split(' ').includes(className));
 }
 
+function legendKeys(element) {
+  return descendants(element, 'path').filter((child) =>
+    child.getAttribute('data-legend-key') === 'true');
+}
+
+function valueTicks(element) {
+  return descendants(element, 'text').filter((child) =>
+    child.getAttribute('class') === 'axis-label' && child.getAttribute('x') === '50');
+}
+
 function draw(points, averages, options = {}, width = 700) {
   const originalDocument = globalThis.document;
   globalThis.document = { createElementNS: (_namespace, name) => new Element(name) };
@@ -74,7 +84,24 @@ test('one zero-score game has a dot and one shared, labeled average line', () =>
   assert.ok(Number(lines[0].getAttribute('y1')) <= 205);
   assert.match(byClass(container, 'global-average-label')[0].textContent, /全局 \/ 近 100 局均值 0\.0/);
   assert.equal(descendants(container, 'circle').length, 1);
+  assert.deepEqual(valueTicks(container).map((tick) => tick.textContent), ['0', '1', '2']);
   assert.deepEqual(selected, [1]);
+});
+
+test('equal scores have intermediate grouped ticks and legend keys match plotted lines', () => {
+  const { container } = draw([point(1, 1000), point(2, 1000)],
+    { average: 1000, recent100Average: 1000 });
+  const ticks = valueTicks(container);
+  assert.ok(ticks.length >= 3);
+  assert.ok(ticks.some((tick) => tick.textContent === '1,000'));
+  assert.ok(ticks.some((tick) => Number(tick.textContent.replaceAll(',', '')) < 1000));
+  assert.ok(ticks.some((tick) => Number(tick.textContent.replaceAll(',', '')) > 1000));
+  const keys = legendKeys(container);
+  assert.deepEqual(keys.map((key) => key.getAttribute('class')),
+    ['score-line', 'shared-average-line']);
+  assert.equal(byClass(container, 'shared-average-line').length, 1);
+  assert.equal(descendants(container, 'path').filter((path) =>
+    path.getAttribute('class') === 'score-line' && !path.getAttribute('data-legend-key')).length, 1);
 });
 
 test('both full-history averages remain inside the plot when visible scores are narrow', () => {
@@ -102,6 +129,33 @@ test('raw unequal averages use two lines even when their displayed values round 
   assert.ok(recent);
   assert.notEqual(global.getAttribute('y1'), recent.getAttribute('y1'));
   assert.equal(byClass(container, 'shared-average-line').length, 0);
+  assert.deepEqual(legendKeys(container).map((key) => key.getAttribute('class')),
+    ['score-line', 'global-average-line', 'recent-average-line']);
+});
+
+test('reference text stays above points for close averages on narrow and wide charts', () => {
+  for (const width of [320, 700]) {
+    const { container } = draw([point(1, 1000), point(2, 1001)],
+      { average: 1000.01, recent100Average: 1000.02 }, {}, width);
+    const dots = descendants(container, 'circle');
+    const lowestDotY = Math.min(...dots.map((dot) => Number(dot.getAttribute('cy'))));
+    for (const labelClass of ['global-average-label', 'recent-average-label']) {
+      const label = byClass(container, labelClass)[0];
+      assert.ok(label);
+      assert.ok(Number(label.getAttribute('y')) + 8 < lowestDotY,
+        `${labelClass} covers a point at width ${width}`);
+    }
+  }
+});
+
+test('large score ranges keep grouped, readable y-axis ticks', () => {
+  const { container } = draw([point(1, 0), point(2, 1_000_000_000)],
+    { average: 500_000_000, recent100Average: 500_000_001 });
+  const ticks = valueTicks(container);
+  assert.ok(ticks.length >= 3 && ticks.length <= 6);
+  assert.ok(ticks.some((tick) => tick.textContent.includes(',')));
+  assert.ok(ticks.every((tick) => !tick.textContent.includes('e+')));
+  assert.match(byClass(container, 'global-average-label')[0].textContent, /500,000,000\.0/);
 });
 
 test('changing visible range keeps both full-history reference values', () => {

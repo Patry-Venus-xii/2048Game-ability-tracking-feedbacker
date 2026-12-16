@@ -210,6 +210,19 @@ td button { margin: 2px 4px 2px 0; padding: 4px 8px; }
 .achievement.unlocked .achievement-state { background: var(--success-surface); color: var(--achievement-accent); }
 .achievement-name { display: block; }
 .achievement progress { display: block; width: 100%; max-width: 100%; height: 12px; margin: 12px 0 4px; accent-color: var(--achievement-accent); }
+.panel-header { position: sticky; top: 0; z-index: 5; align-items: center; gap: 16px; padding: 10px 32px; }
+.content { gap: 16px; padding-top: 16px; }
+.tabs { position: sticky; top: 73px; z-index: 5; margin: 0; padding: 4px 32px; border-radius: 0; background: var(--surface); }
+.key-metrics .metric { padding: 8px 0; background: transparent; border: 0; }
+.rating-comparison { margin: 6px 0; color: var(--secondary); font-size: 14px; }
+.rating-progress-wrap { margin-top: 10px; }
+.rating-progress { display: block; width: 100%; height: 8px; margin: 0; accent-color: var(--focus); }
+.rating-progress-limits { display: flex; justify-content: space-between; margin-top: 4px; color: var(--secondary); opacity: .9; font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.achievement-filters, .achievement-categories { display: flex; flex-wrap: wrap; gap: 8px; }
+.achievement-filters button[aria-pressed="true"], .achievement-categories button[aria-pressed="true"] { background: var(--brand); color: var(--white); }
+.recommended-achievements p { margin: 0; }
+.sheet button:focus-visible, .sheet input:focus-visible, .sheet summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; scroll-margin-top: 130px; }
+@media (max-width: 600px) { .panel-header { padding: 8px 16px; } .tabs { top: 69px; padding: 4px 16px; } .key-metrics { gap: 4px; } .key-metrics .metric strong { font-size: 18px; } }
 .toast { overflow: hidden; }
 .toast-timer { position: absolute; right: 0; bottom: 0; left: 0; height: 4px; background: var(--success); transform-origin: left center; animation: toast-timer 4s linear forwards; }
 @keyframes toast-timer { to { transform: scaleX(0); } }

@@ -71,3 +71,31 @@ export function calculateRating(records) {
   const grade = [...RATING_BANDS].reverse().find((band) => average >= band.min).grade;
   return { grade, average, sampleCount, rated: true };
 }
+
+export function calculateRatingFeedback(records) {
+  const ordered = records.filter((record) => record.qualified === true).sort(byEndTime);
+  const rating = calculateRating(ordered);
+  const remainingGames = Math.max(0, 10 - rating.sampleCount);
+  if (!rating.rated) {
+    return { rating, remainingGames, gap: null, nextBand: null, progress: null, comparison: null };
+  }
+
+  const bandIndex = RATING_BANDS.findIndex((band) => band.grade === rating.grade);
+  const band = RATING_BANDS[bandIndex];
+  const nextBand = RATING_BANDS[bandIndex + 1] ?? null;
+  const gap = nextBand ? nextBand.min - rating.average : null;
+  const progress = nextBand ? (rating.average - band.min) / (nextBand.min - band.min) : null;
+  let comparison = null;
+  if (ordered.length >= 20) {
+    const previous = ordered.slice(-20, -10);
+    const previousAverage = previous.reduce((sum, record) => sum + record.score, 0) / 10;
+    const difference = rating.average - previousAverage;
+    comparison = {
+      direction: difference > 0 ? 'up' : difference < 0 ? 'down' : 'flat',
+      difference: Math.abs(difference),
+      recentAverage: rating.average,
+      previousAverage
+    };
+  }
+  return { rating, remainingGames, gap, nextBand, progress, comparison };
+}

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ACHIEVEMENTS, createGameAchievementState, advanceGameAchievements,
-  evaluateTerminalAchievements, calculateAchievementProgress
+  evaluateTerminalAchievements, calculateAchievementProgress, recommendAchievements
 } from '../src/achievements.js';
 
 const empty = Array.from({ length: 4 }, () => [null, null, null, null]);
@@ -251,4 +251,30 @@ test('real-time unlocks come only from the permanent store', () => {
   assert.equal(status([], 'three-1024', ['three-1024']).unlocked, true);
   assert.equal(status([good], 'three-1024').hidden, true);
   assert.equal(status([good], 'nine-escapes').target, null);
+});
+
+test('recommendations rank exact positive public progress and retain definition order for ties', () => {
+  const records = Array.from({ length: 36 }, (_, index) => record(index, { score: 3000 }));
+  const progress = calculateAchievementProgress(records);
+  assert.deepEqual(recommendAchievements(progress).map((item) => item.id),
+    ['games-50', 'score-5000', 'games-100']);
+  assert.equal(recommendAchievements(progress)[0].current, 36);
+  const tied = progress.map((item) => item.id === 'score-5000'
+    ? { ...item, current: 3600 } : item);
+  assert.deepEqual(recommendAchievements(tied).slice(0, 2).map((item) => item.id),
+    ['games-50', 'score-5000']);
+});
+
+test('recommendations exclude permanent unlocks, lower bounds, unknown and historical streaks', () => {
+  const records = Array.from({ length: 36 }, (_, index) => record(index, {
+    score: 3000, maxTile: index < 9 ? 2048 : 2
+  }));
+  const progress = calculateAchievementProgress(records, ['games-50', 'score-15000']);
+  const recommendations = recommendAchievements(progress);
+  assert.equal(recommendations.some((item) => item.id === 'games-50'), false);
+  assert.equal(recommendations.some((item) => item.category === 'score'), false);
+  assert.equal(recommendations.some((item) => item.id === 'streak-10'), false);
+  assert.equal(recommendations.some((item) => item.category === 'tile'), false);
+  assert.deepEqual(recommendAchievements(calculateAchievementProgress([])), []);
+  assert.deepEqual(recommendAchievements(progress.map((item) => ({ ...item, unlocked: true }))), []);
 });

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="2048 游戏能力追踪反馈器 v2.2：记录完整且无技能的有效对局，查看近 10 局评级、30 项成就和战绩统计，并在本地备份数据。">
+  <meta name="description" content="2048 游戏能力追踪反馈器 v2.5.1：记录有效对局，查看近期评级变化、下一档差距与成就目标，并在本地备份数据。">
   <title>2048 游戏能力追踪反馈器</title>
   <style>
     /* Hallmark · v2.0.0 · theme: Arcade (dealt 1/3) · genre: playful · posture: full-palette · arcade: ember/grille · job: install · nav: compact mast · footer: direct close · signature: game board beside the local record panel */
@@ -64,6 +64,9 @@
     .preview-row { padding: 12px 0; border-top: 1px solid var(--board); }
     .preview-row span { display: block; color: var(--board-ink); font-size: 12px; line-height: 16px; }
     .preview-row strong { font-size: 16px; line-height: 24px; }
+    .preview-row p { margin: 4px 0 0; color: var(--board-ink); font-size: 12px; line-height: 18px; }
+    .preview-row progress { width: 100%; height: 8px; accent-color: #b85b37; }
+    .preview-limits { display: flex; justify-content: space-between; margin-top: 4px; color: var(--board-ink); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
     .demo figcaption { position: relative; margin-top: 16px; color: var(--muted); font-size: 12px; line-height: 16px; }
     .band { background: var(--ember); color: var(--dark-ink); padding: 64px 0; }
     .band .wrap { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,.7fr); gap: 48px; align-items: end; }
@@ -149,10 +152,10 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="wrap hero-grid">
         <div>
-          <h1 class="heading-1" id="hero-title">你的 2048，<span>有战绩，也有成就。</span></h1>
+          <h1 class="heading-1" id="hero-title">你的 2048<span>有战绩，也有成就</span></h1>
           <p>记录完整且无技能的有效对局，查看近期评级与 30 项成就。</p>
           <button class="button button-md" type="button" data-open-script>查看并复制脚本</button>
-          <span class="hero-note caption-2">这个 HTML 可单独分享。脚本适用于桌面 Chrome、Tampermonkey 与 play2048.co 首页或 classic 页面。</span>
+          <span class="hero-note caption-2">脚本适用于桌面 Chrome 和 Tampermonkey，可在 play2048.co 首页及 classic 页面使用。</span>
         </div>
         <figure class="demo" aria-label="2048 棋盘和战绩面板示意">
           <div class="demo-inner">
@@ -162,14 +165,13 @@
               <div class="tile" data-value="4">4</div><div class="tile" data-value="8">8</div><div class="tile" data-value="16">16</div><div class="tile" data-value="32">32</div>
               <div class="tile" data-value="2">2</div><div class="tile" data-value="4">4</div><div class="tile" data-value="8">8</div><div class="tile" data-value="2048">2048</div>
             </div>
-            <div class="panel-preview" aria-hidden="true">
+            <div class="panel-preview">
               <h2>我的 2048 战绩</h2>
-              <div class="preview-row"><span>追踪状态</span><strong>清楚可见</strong></div>
-              <div class="preview-row"><span>近期评级</span><strong>最近 10 局均分</strong></div>
-              <div class="preview-row"><span>战绩</span><strong>关键统计与趋势</strong></div>
+              <div class="preview-row"><span>近期评级 · 示例数据</span><strong>B</strong><p>近 10 局均分 29,282</p><p>较前 10 局上升 1,282 分</p><p>近 10 局均分再提高 718 分可达 B+</p><progress value="5282" max="6000" aria-label="B 档内示例进度：24,000 至 30,000 分"></progress><div class="preview-limits"><span>24,000</span><span>30,000</span></div></div>
+              <div class="preview-row"><span>有效局数</span><strong>36 局</strong></div>
             </div>
           </div>
-          <figcaption>界面示意，仅用于说明功能；棋盘与面板并非实际截图。</figcaption>
+          <figcaption>示例数据：前 10 局均分 28,000，近 10 局均分 29,282。棋盘与面板为界面示意。</figcaption>
         </figure>
       </div>
     </section>
@@ -187,7 +189,7 @@
       <div class="steps">
         <div class="step"><h3 class="heading-3">安装 Tampermonkey</h3><p class="body-3">先在桌面 Chrome 中安装用户脚本管理器。</p></div>
         <div class="step"><h3 class="heading-3">复制脚本</h3><p class="body-3">点击本页“查看并复制脚本”，将全部代码粘贴到 Tampermonkey 新脚本中并保存。</p></div>
-        <div class="step"><h3 class="heading-3">打开游戏</h3><p class="body-3">访问或刷新 <a href="https://play2048.co/" target="_blank" rel="noopener noreferrer">play2048.co</a> 首页，在游戏主列打开“我的战绩”。</p></div>
+        <div class="step"><h3 class="heading-3">打开游戏</h3><p class="body-3">访问或刷新 <a href="https://play2048.co/" target="_blank" rel="noopener noreferrer">play2048.co</a> 首页或 classic 页面，在游戏主列点击“我的战绩”。</p></div>
       </div>
     </div></section>
     <section class="section" aria-labelledby="details-title"><div class="wrap detail-grid">
@@ -203,7 +205,7 @@
     </div></section>
     <section class="close" aria-labelledby="close-title"><div class="wrap"><h2 class="heading-2" id="close-title">下一局开始，让结果留下来。</h2><button class="button button-md" type="button" data-open-script>查看并复制脚本</button></div></section>
   </main>
-  <footer><div class="wrap"><span>2048 游戏能力追踪反馈器 v2.2</span><a href="#install">查看安装方法</a></div></footer>
+  <footer><div class="wrap"><span>2048 游戏能力追踪反馈器 v2.5.1</span><a href="#install">查看安装方法</a></div></footer>
   <noscript><p class="wrap">请启用 JavaScript 后打开脚本代码。</p></noscript>
   <dialog class="script-dialog" id="script-dialog" aria-labelledby="script-dialog-title">
     <div class="dialog-head">
@@ -215,7 +217,7 @@
     <script id="userscript-source" type="text/plain">// ==UserScript==
 // @name         2048 游戏能力追踪反馈器
 // @namespace    https://play2048.co/
-// @version      2.2.0
+// @version      2.5.1
 // @description  记录合格 2048 对局，展示统计、评级与成就
 // @match        https://play2048.co/
 // @match        https://play2048.co/classic
@@ -548,6 +550,32 @@
     const grade = [...RATING_BANDS].reverse().find((band) => average >= band.min).grade;
     return { grade, average, sampleCount, rated: true };
   }
+  function calculateRatingFeedback(records) {
+    const ordered = records.filter((record) => record.qualified === true).sort(byEndTime);
+    const rating = calculateRating(ordered);
+    const remainingGames = Math.max(0, 10 - rating.sampleCount);
+    if (!rating.rated) {
+      return { rating, remainingGames, gap: null, nextBand: null, progress: null, comparison: null };
+    }
+    const bandIndex = RATING_BANDS.findIndex((band2) => band2.grade === rating.grade);
+    const band = RATING_BANDS[bandIndex];
+    const nextBand = RATING_BANDS[bandIndex + 1] ?? null;
+    const gap = nextBand ? nextBand.min - rating.average : null;
+    const progress = nextBand ? (rating.average - band.min) / (nextBand.min - band.min) : null;
+    let comparison = null;
+    if (ordered.length >= 20) {
+      const previous = ordered.slice(-20, -10);
+      const previousAverage = previous.reduce((sum, record) => sum + record.score, 0) / 10;
+      const difference = rating.average - previousAverage;
+      comparison = {
+        direction: difference > 0 ? "up" : difference < 0 ? "down" : "flat",
+        difference: Math.abs(difference),
+        recentAverage: rating.average,
+        previousAverage
+      };
+    }
+    return { rating, remainingGames, gap, nextBand, progress, comparison };
+  }
 
   // src/achievements.js
   var gameMilestones = [
@@ -758,6 +786,10 @@
         unlocked: unlocked.has(achievement.id)
       };
     });
+  }
+  function recommendAchievements(progress) {
+    const definitionOrder = new Map(ACHIEVEMENTS.map((item, index) => [item.id, index]));
+    return progress.filter((item) => !item.unlocked && !item.hidden && item.id !== "streak-10" && !item.currentIsLowerBound && typeof item.current === "number" && item.current > 0 && typeof item.target === "number" && item.target > 0 && item.current < item.target).sort((a, b) => b.current / b.target - a.current / a.target || definitionOrder.get(a.id) - definitionOrder.get(b.id)).slice(0, 3);
   }
 
   // src/tracker.js
@@ -1015,11 +1047,12 @@
   }
 
   // src/styles.css
-  var styles_default = ':host {\n  --ink: #29231d;\n  --surface: #fffdfa;\n  --border-strong: #b9aa97;\n  --hover: #efe8dc;\n  --focus: #346e86;\n  --brand-border: #716353;\n  --brand: #635548;\n  --brand-hover: #4b4036;\n  --muted: #61574d;\n  --canvas: #faf8f4;\n  --border: #ddd2c3;\n  --eyebrow: #6c6256;\n  --card-border: #e1d8cd;\n  --success-surface: #e9f2ed;\n  --success: #245d46;\n  --error-surface: #f8e9e5;\n  --error: #8c3f2e;\n  --soft: #f2eee8;\n  --secondary: #645a4f;\n  --global-line: #bb7245;\n  --recent-line: #8063a1;\n  --latest-point: #245d46;\n  --grid: #ded6cb;\n  --global-text: #8c4e2b;\n  --recent-text: #624781;\n  --detail: #50483f;\n  --divider: #e7dfd5;\n  --error-border: #d8b4aa;\n  --danger-border: #a85d4d;\n  --error-soft: #fff8f5;\n  --rating-border: #d8cbbb;\n  --current-surface: #e6f1eb;\n  --metric-surface: #f7f4ef;\n  --metric-border: #eee6dc;\n  --achievement-border: #e6ddd0;\n  --achievement-locked: #fbfaf8;\n  --achievement-unlocked: #edf5ed;\n  --achievement-unlocked-border: #9ebda5;\n  --achievement-accent: #30694d;\n  --rating-unrated-ink: #514b45;\n  --rating-unrated-surface: #eeeae4;\n  --rating-c-ink: #694b29;\n  --rating-c-surface: #f4ead6;\n  --rating-b-ink: #24546f;\n  --rating-b-surface: #e4f0f5;\n  --rating-a-ink: #205a4b;\n  --rating-a-surface: #e2f2eb;\n  --rating-s-ink: #60487b;\n  --rating-s-surface: #eee8f6;\n  --toast-ink: #3d3329;\n  --white: #fff;\n  --backdrop: rgb(20 17 14 / 48%);\n  --shadow-panel: -8px 0 32px rgb(24 19 13 / 18%);\n  --shadow-control: 0 1px 3px rgb(24 19 13 / 12%);\n  --shadow-toast: 0 8px 24px rgb(24 19 13 / 25%);\n  --radius-sm: 8px;\n  --radius-md: 12px;\n  --motion: cubic-bezier(.22, 1, .36, 1);\n}\n:host { display: block; align-self: center; width: min(100%, 492px); padding: 0 12px; margin: 8px 0 0; font-family: Manrope, system-ui, sans-serif; color: var(--ink); user-select: text; }\n* { box-sizing: border-box; }\nbutton, input { font: inherit; }\nbutton { cursor: pointer; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--ink); padding: 8px 12px; font-size: 14px; line-height: 20px; }\nbutton:hover, .import-label:hover { background: var(--hover); }\nbutton:active, .import-label:active { transform: scale(.98); }\nbutton:focus-visible, input:focus-visible, svg:focus-visible, .import-label:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }\nbutton:disabled { opacity: .45; cursor: default; }\nbutton:disabled:hover { background: var(--surface); }\n[hidden] { display: none !important; }\n.entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; font-size: 14px; line-height: 20px; }\n.open-button { border-color: var(--brand-border); background: var(--brand); color: var(--white); font-weight: 600; }\n.open-button:hover { background: var(--brand-hover); }\n.entry-status { color: var(--muted); }\n.overlay { position: fixed; inset: 0; z-index: 99999; display: flex; justify-content: flex-end; }\n.backdrop { position: absolute; inset: 0; background: var(--backdrop); }\n.sheet { position: relative; width: min(880px, 100vw); height: 100dvh; overflow: auto; overscroll-behavior: contain; background: var(--canvas); box-shadow: var(--shadow-panel); }\n.panel-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 24px 32px; background: var(--surface); border-bottom: 1px solid var(--border); }\n.eyebrow { margin: 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .08em; color: var(--eyebrow); }\nh2 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; text-wrap: balance; }\nh3 { margin: 0 0 16px; font-size: 18px; line-height: 28px; font-weight: 700; text-wrap: balance; }\np { text-wrap: pretty; }\n.panel-status { margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 20px; }\n.panel-status button { padding: 4px 8px; }\n.content { display: grid; gap: 24px; padding: 24px 32px 48px; }\nsection { padding: 24px; border: 1px solid var(--card-border); border-radius: 12px; background: var(--surface); }\n.message { margin: 0; padding: 12px 16px; border-radius: 8px; background: var(--success-surface); color: var(--success); font-size: 14px; line-height: 20px; }\n.message.error { background: var(--error-surface); color: var(--error); }\n.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }\n.metric { min-width: 0; padding: 16px; border: 1px solid var(--metric-border); border-radius: 8px; background: var(--metric-surface); }\n.metric span { display: block; color: var(--secondary); font-size: 12px; line-height: 16px; }\n.metric strong { display: block; margin-top: 8px; overflow-wrap: anywhere; font-size: 20px; line-height: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.scope-note, .chart-note { margin: 12px 0 0; color: var(--secondary); font-size: 14px; line-height: 20px; }\n.section-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }\n.section-heading h3 { margin-bottom: 0; }\n.segmented { display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: var(--soft); }\n.segmented button { border: 0; background: transparent; }\n.segmented button[aria-pressed="true"] { background: var(--surface); box-shadow: var(--shadow-control); }\n.legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 4px; color: var(--secondary); font-size: 12px; line-height: 16px; }\n.legend span { display: flex; align-items: center; gap: 8px; }\n.legend i { display: inline-block; flex: none; width: 24px; height: 0; }\n.legend-score { border-top: 3px solid var(--focus); }\n.legend-global-average { border-top: 3px dashed var(--global-line); }\n.legend-recent-average { border-top: 3px dotted var(--recent-line); }\n.chart { width: 100%; min-height: 80px; color: var(--secondary); font-size: 14px; line-height: 20px; }\n.chart svg { display: block; width: 100%; height: auto; overflow: visible; }\n.grid-line { stroke: var(--grid); stroke-width: 1; }\n.axis-label, .bar-label, .bar-count { fill: var(--secondary); font: 12px Manrope, system-ui, sans-serif; }\n.score-line { fill: none; stroke: var(--focus); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }\n.global-average-line, .shared-average-line { stroke: var(--global-line); stroke-width: 2.5; stroke-dasharray: 6 5; }\n.recent-average-line { stroke: var(--recent-line); stroke-width: 2.5; stroke-dasharray: 2 5; }\n.global-average-label { fill: var(--global-text); font: 12px Manrope, system-ui, sans-serif; }\n.recent-average-label { fill: var(--recent-text); font: 12px Manrope, system-ui, sans-serif; }\n.score-dot { fill: var(--focus); stroke: var(--surface); stroke-width: 2.5; cursor: pointer; }\n.score-dot.trend-latest { fill: var(--latest-point); stroke-width: 3; }\n.distribution-bar { fill: var(--focus); }\n.point-detail { min-height: 20px; margin: 8px 0 0; color: var(--detail); font-size: 14px; line-height: 20px; }\n.table-wrap { overflow-x: auto; }\ntable { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }\nth { color: var(--secondary); font-weight: 600; text-align: left; }\ntd, th { padding: 12px 8px; border-bottom: 1px solid var(--divider); }\ntd:nth-child(2), td:nth-child(3) { font-variant-numeric: tabular-nums; }\n.delete-prompt { display: block; margin-bottom: 8px; }\ntd button { margin: 2px 4px 2px 0; padding: 4px 8px; }\n.empty-history { margin: 0; padding: 24px; border-radius: 8px; background: var(--soft); color: var(--secondary); }\n.pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; font-size: 14px; }\n.backup-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }\n.clear-data { margin-top: 24px; }\n.clear-open, .clear-confirm { color: var(--error); border-color: var(--danger-border); }\n.clear-confirmation { margin-top: 12px; padding: 16px; border: 1px solid var(--error-border); border-radius: 8px; background: var(--error-soft); }\n.clear-confirmation p { margin: 0; }\n.clear-confirmation .clear-active-warning { margin-top: 12px; }\n.clear-active-warning strong { font-weight: 700; }\n.clear-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }\n.clear-error { color: var(--error); margin-top: 12px !important; }\n.import-label { display: inline-flex; align-items: center; position: relative; cursor: pointer; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); padding: 8px 12px; font-size: 14px; line-height: 20px; }\n.import-label input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }\n@media (max-width: 600px) {\n  .panel-header { padding: 16px; }\n  .content { padding: 16px 16px 32px; gap: 16px; }\n  section { padding: 16px; }\n  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .metric { padding: 12px; }\n  .metric strong { font-size: 18px; line-height: 28px; }\n  thead { display: none; }\n  tr { display: grid; padding: 12px 0; border-bottom: 1px solid var(--divider); }\n  td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; text-align: right; }\n  td::before { content: attr(data-label); color: var(--secondary); text-align: left; }\n  td:last-child { flex-wrap: wrap; }\n  .pagination { gap: 8px; }\n}\n\n.tabs { display: flex; gap: 8px; padding: 12px 20px; }\n.tabs [aria-selected="true"] { font-weight: 700; text-decoration: underline; }\n.rating-scale { margin-top: 12px; }\n.rating-scale-labels { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: end; gap: 0; }\n.rating-scale-label { position: relative; min-width: 0; padding-bottom: 4px; color: var(--secondary); font-size: 12px; line-height: 16px; font-weight: 600; text-align: center; white-space: nowrap; }\n.rating-scale-label.current-band { color: var(--success); font-weight: 800; }\n.rating-current { display: block; font-size: 10px; line-height: 12px; font-weight: 700; }\n.rating-range { display: block; width: 100%; margin: 0; accent-color: var(--focus); cursor: pointer; }\n.rating-selection { display: block; min-height: 24px; margin-top: 6px; color: var(--ink); font-size: 14px; line-height: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }\n.achievement p { margin: 8px 0; color: var(--secondary); font-size: 14px; line-height: 20px; }\n.toast { position: fixed; top: 16px; right: 16px; z-index: 100000; box-sizing: border-box; width: min(280px, calc(100vw - 32px)); padding: 16px 24px; background: var(--surface); border: 2px solid var(--brand-border); border-radius: 8px; box-shadow: var(--shadow-toast); color: var(--toast-ink); pointer-events: none; animation: toast-enter 500ms var(--motion) both; }\n.toast-title { display: block; color: var(--success); font-size: 12px; font-weight: 700; letter-spacing: .08em; }\n.toast-text { display: block; margin-top: 4px; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }\n.toast-description { display: block; margin-top: 8px; font-size: 14px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }\n.toast.toast-exit { animation: toast-exit 500ms cubic-bezier(.22, 1, .36, 1) both; }\n@keyframes toast-enter { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: translateY(0); } }\n@keyframes toast-exit { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-16px); } }\n@media (prefers-reduced-motion: reduce) {\n  @keyframes toast-enter { from { opacity: 0; } to { opacity: 1; } }\n  @keyframes toast-exit { from { opacity: 1; } to { opacity: 0; } }\n}\n\n.entry { max-width: 100%; }\n.rating-badge { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 72px; min-height: 40px; padding: 5px 10px; border-radius: var(--radius-sm); background: var(--rating-unrated-surface); color: var(--rating-unrated-ink); font-size: 18px; line-height: 28px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }\n.rating-badge[data-rating-group="unrated"] { font-size: 14px; line-height: 20px; }\n.rating-badge[data-rating-group="c"] { background: var(--rating-c-surface); color: var(--rating-c-ink); }\n.rating-badge[data-rating-group="b"] { background: var(--rating-b-surface); color: var(--rating-b-ink); }\n.rating-badge[data-rating-group="a"] { background: var(--rating-a-surface); color: var(--rating-a-ink); }\n.rating-badge[data-rating-group="s"] { background: var(--rating-s-surface); color: var(--rating-s-ink); }\n.sheet { max-width: 100vw; }\n.content, .records-view, .achievements-view, section, .chart { min-width: 0; }\n.records-view, .achievements-view { display: grid; gap: 24px; }\n.rating-overview { border-color: var(--brand-border); background: var(--surface); }\n.rating-summary { margin: 0; }\n.rating-grade { display: inline-block; color: var(--rating-unrated-ink); font-size: 30px; line-height: 36px; font-weight: 700; vertical-align: baseline; }\n.rating-overview[data-rating-group="c"] .rating-grade { color: var(--rating-c-ink); }\n.rating-overview[data-rating-group="b"] .rating-grade { color: var(--rating-b-ink); }\n.rating-overview[data-rating-group="a"] .rating-grade { color: var(--rating-a-ink); }\n.rating-overview[data-rating-group="s"] .rating-grade { color: var(--rating-s-ink); }\n.rating-summary-detail { margin-left: 8px; color: var(--secondary); font-size: 14px; line-height: 20px; }\n.rating-current-summary { margin: 8px 0 0; color: var(--secondary); font-size: 14px; line-height: 20px; }\n.key-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }\n.key-metrics .metric { background: var(--surface); border-color: var(--border); }\n.key-metrics .metric strong { font-size: 24px; line-height: 32px; font-variant-numeric: tabular-nums; }\n.tabs { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; margin: 16px 32px 0; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--soft); }\n.tab-indicator { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: var(--radius-sm); background: var(--surface); box-shadow: var(--shadow-control); pointer-events: none; transition: transform 500ms var(--motion); }\n.tabs[data-selected="achievements"] .tab-indicator { transform: translateX(100%); }\n.tabs [role="tab"] { position: relative; z-index: 1; border: 0; background: transparent; font-size: 16px; line-height: 24px; font-weight: 600; }\n.tabs [aria-selected="true"] { text-decoration: none; }\n.backup-feedback { margin: 12px 0 0; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--success-surface); color: var(--success); font-size: 14px; line-height: 20px; }\n.backup-feedback.error { background: var(--error-surface); color: var(--error); }\n.achievements-view section { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-content: start; gap: 12px; }\n.achievements-view section h3 { grid-column: 1 / -1; margin-bottom: 4px; }\n.achievement { align-self: start; min-width: 0; padding: 16px; border: 1px solid var(--achievement-border); border-radius: var(--radius-sm); background: var(--achievement-locked); }\n.achievement.unlocked { border-color: var(--achievement-unlocked-border); background: var(--achievement-unlocked); }\n.achievement-name { color: var(--ink); font-size: 16px; line-height: 24px; font-weight: 600; }\n.achievement-state { display: block; width: fit-content; margin-bottom: 8px; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--soft); color: var(--secondary); font-size: 12px; line-height: 16px; font-weight: 600; }\n.achievement.unlocked .achievement-state { background: var(--success-surface); color: var(--achievement-accent); }\n.achievement-name { display: block; }\n.achievement progress { display: block; width: 100%; max-width: 100%; height: 12px; margin: 12px 0 4px; accent-color: var(--achievement-accent); }\n.toast { overflow: hidden; }\n.toast-timer { position: absolute; right: 0; bottom: 0; left: 0; height: 4px; background: var(--success); transform-origin: left center; animation: toast-timer 4s linear forwards; }\n@keyframes toast-timer { to { transform: scaleX(0); } }\n@media (max-width: 600px) {\n  .tabs { margin: 12px 16px 0; }\n  .records-view, .achievements-view { gap: 16px; }\n  .key-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .key-metrics .metric:first-child { grid-column: 1 / -1; }\n  .rating-scale-label:not(.current-band):not(:nth-child(1)):not(:nth-child(4)):not(:nth-child(7)):not(:nth-child(10)):not(:nth-child(12)) { visibility: hidden; }\n  .achievements-view section { grid-template-columns: 1fr; }\n  .section-heading { align-items: stretch; }\n  .segmented { width: 100%; }\n  .segmented button { flex: 1; }\n}\n@media (prefers-reduced-motion: reduce) {\n  .tab-indicator { transition: none; }\n  .toast-timer { animation: none; transform: none; }\n}\n\n.records-view.opening .rating-grade { animation: opening-rise 420ms var(--motion) both; }\n.records-view.opening .key-metrics .metric strong { animation: opening-rise 440ms var(--motion) both; }\n.records-view.opening .key-metrics .metric:nth-child(2) strong { animation-delay: 60ms; }\n.records-view.opening .key-metrics .metric:nth-child(3) strong { animation-delay: 120ms; }\n.records-view.opening .trend-latest { animation: point-arrive 500ms var(--motion) both; transform-box: fill-box; transform-origin: center; }\n.rating-badge.rating-change { animation: rating-arrive 500ms var(--motion) both; }\n.history-new { animation: row-arrive 650ms var(--motion) both; }\n.score-dot.new-point { animation: point-arrive 650ms var(--motion) both; transform-box: fill-box; transform-origin: center; }\n.toast.achievement-toast .toast-title { padding-right: 40px; }\n.toast-tiles { display: none; position: absolute; top: 10px; right: 16px; width: 36px; height: 28px; pointer-events: none; }\n.toast.achievement-toast .toast-tiles { display: block; }\n.toast-tiles i { position: absolute; width: 10px; height: 10px; border: 1px solid var(--achievement-unlocked-border); border-radius: 2px; background: var(--achievement-unlocked); box-shadow: var(--shadow-control); }\n.toast-tiles i:nth-child(1) { top: 4px; left: 8px; animation: tile-top-left 650ms var(--motion) both; }\n.toast-tiles i:nth-child(2) { top: 4px; left: 18px; animation: tile-top-right 650ms var(--motion) both; }\n.toast-tiles i:nth-child(3) { top: 14px; left: 8px; animation: tile-bottom-left 650ms var(--motion) both; }\n.toast-tiles i:nth-child(4) { top: 14px; left: 18px; animation: tile-bottom-right 650ms var(--motion) both; }\n@keyframes opening-rise { from { opacity: .25; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }\n@keyframes rating-arrive { from { opacity: .5; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }\n@keyframes row-arrive { from { opacity: .35; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }\n@keyframes point-arrive { from { opacity: .35; transform: scale(.55); } to { opacity: 1; transform: scale(1); } }\n@keyframes tile-top-left { from { opacity: 0; transform: translate(-8px, -8px); } to { opacity: 1; transform: translate(0); } }\n@keyframes tile-top-right { from { opacity: 0; transform: translate(8px, -8px); } to { opacity: 1; transform: translate(0); } }\n@keyframes tile-bottom-left { from { opacity: 0; transform: translate(-8px, 8px); } to { opacity: 1; transform: translate(0); } }\n@keyframes tile-bottom-right { from { opacity: 0; transform: translate(8px, 8px); } to { opacity: 1; transform: translate(0); } }\n@media (prefers-reduced-motion: reduce) {\n  .records-view.opening .rating-grade,\n  .records-view.opening .key-metrics .metric strong,\n  .records-view.opening .trend-latest,\n  .rating-badge.rating-change,\n  .history-new,\n  .score-dot.new-point { animation: none; }\n  .toast.achievement-toast .toast-tiles { display: none; }\n}\n';
+  var styles_default = ':host {\n  --ink: #29231d;\n  --surface: #fffdfa;\n  --border-strong: #b9aa97;\n  --hover: #efe8dc;\n  --focus: #346e86;\n  --brand-border: #716353;\n  --brand: #635548;\n  --brand-hover: #4b4036;\n  --muted: #61574d;\n  --canvas: #faf8f4;\n  --border: #ddd2c3;\n  --eyebrow: #6c6256;\n  --card-border: #e1d8cd;\n  --success-surface: #e9f2ed;\n  --success: #245d46;\n  --error-surface: #f8e9e5;\n  --error: #8c3f2e;\n  --soft: #f2eee8;\n  --secondary: #645a4f;\n  --global-line: #bb7245;\n  --recent-line: #8063a1;\n  --latest-point: #245d46;\n  --grid: #ded6cb;\n  --global-text: #8c4e2b;\n  --recent-text: #624781;\n  --detail: #50483f;\n  --divider: #e7dfd5;\n  --error-border: #d8b4aa;\n  --danger-border: #a85d4d;\n  --error-soft: #fff8f5;\n  --rating-border: #d8cbbb;\n  --current-surface: #e6f1eb;\n  --metric-surface: #f7f4ef;\n  --metric-border: #eee6dc;\n  --achievement-border: #e6ddd0;\n  --achievement-locked: #fbfaf8;\n  --achievement-unlocked: #edf5ed;\n  --achievement-unlocked-border: #9ebda5;\n  --achievement-accent: #30694d;\n  --rating-unrated-ink: #514b45;\n  --rating-unrated-surface: #eeeae4;\n  --rating-c-ink: #694b29;\n  --rating-c-surface: #f4ead6;\n  --rating-b-ink: #24546f;\n  --rating-b-surface: #e4f0f5;\n  --rating-a-ink: #205a4b;\n  --rating-a-surface: #e2f2eb;\n  --rating-s-ink: #60487b;\n  --rating-s-surface: #eee8f6;\n  --toast-ink: #3d3329;\n  --white: #fff;\n  --backdrop: rgb(20 17 14 / 48%);\n  --shadow-panel: -8px 0 32px rgb(24 19 13 / 18%);\n  --shadow-control: 0 1px 3px rgb(24 19 13 / 12%);\n  --shadow-toast: 0 8px 24px rgb(24 19 13 / 25%);\n  --radius-sm: 8px;\n  --radius-md: 12px;\n  --motion: cubic-bezier(.22, 1, .36, 1);\n}\n:host { display: block; align-self: center; width: min(100%, 492px); padding: 0 12px; margin: 8px 0 0; font-family: Manrope, system-ui, sans-serif; color: var(--ink); user-select: text; }\n* { box-sizing: border-box; }\nbutton, input { font: inherit; }\nbutton { cursor: pointer; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--ink); padding: 8px 12px; font-size: 14px; line-height: 20px; }\nbutton:hover, .import-label:hover { background: var(--hover); }\nbutton:active, .import-label:active { transform: scale(.98); }\nbutton:focus-visible, input:focus-visible, svg:focus-visible, .import-label:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }\nbutton:disabled { opacity: .45; cursor: default; }\nbutton:disabled:hover { background: var(--surface); }\n[hidden] { display: none !important; }\n.entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; font-size: 14px; line-height: 20px; }\n.open-button { border-color: var(--brand-border); background: var(--brand); color: var(--white); font-weight: 600; }\n.open-button:hover { background: var(--brand-hover); }\n.entry-status { color: var(--muted); }\n.overlay { position: fixed; inset: 0; z-index: 99999; display: flex; justify-content: flex-end; }\n.backdrop { position: absolute; inset: 0; background: var(--backdrop); }\n.sheet { position: relative; width: min(880px, 100vw); height: 100dvh; overflow: auto; overscroll-behavior: contain; background: var(--canvas); box-shadow: var(--shadow-panel); }\n.panel-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 24px 32px; background: var(--surface); border-bottom: 1px solid var(--border); }\n.eyebrow { margin: 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .08em; color: var(--eyebrow); }\nh2 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; text-wrap: balance; }\nh3 { margin: 0 0 16px; font-size: 18px; line-height: 28px; font-weight: 700; text-wrap: balance; }\np { text-wrap: pretty; }\n.panel-status { margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 20px; }\n.panel-status button { padding: 4px 8px; }\n.content { display: grid; gap: 24px; padding: 24px 32px 48px; }\nsection { padding: 24px; border: 1px solid var(--card-border); border-radius: 12px; background: var(--surface); }\n.message { margin: 0; padding: 12px 16px; border-radius: 8px; background: var(--success-surface); color: var(--success); font-size: 14px; line-height: 20px; }\n.message.error { background: var(--error-surface); color: var(--error); }\n.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }\n.metric { min-width: 0; padding: 16px; border: 1px solid var(--metric-border); border-radius: 8px; background: var(--metric-surface); }\n.metric span { display: block; color: var(--secondary); font-size: 12px; line-height: 16px; }\n.metric strong { display: block; margin-top: 8px; overflow-wrap: anywhere; font-size: 20px; line-height: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }\n.scope-note, .chart-note { margin: 12px 0 0; color: var(--secondary); font-size: 14px; line-height: 20px; }\n.section-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }\n.section-heading h3 { margin-bottom: 0; }\n.segmented { display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: var(--soft); }\n.segmented button { border: 0; background: transparent; }\n.segmented button[aria-pressed="true"] { background: var(--surface); box-shadow: var(--shadow-control); }\n.legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 4px; color: var(--secondary); font-size: 12px; line-height: 16px; }\n.legend span { display: flex; align-items: center; gap: 8px; }\n.legend i { display: inline-block; flex: none; width: 24px; height: 0; }\n.legend-score { border-top: 3px solid var(--focus); }\n.legend-global-average { border-top: 3px dashed var(--global-line); }\n.legend-recent-average { border-top: 3px dotted var(--recent-line); }\n.chart { width: 100%; min-height: 80px; color: var(--secondary); font-size: 14px; line-height: 20px; }\n.chart svg { display: block; width: 100%; height: auto; overflow: visible; }\n.grid-line { stroke: var(--grid); stroke-width: 1; }\n.axis-label, .bar-label, .bar-count { fill: var(--secondary); font: 12px Manrope, system-ui, sans-serif; }\n.score-line { fill: none; stroke: var(--focus); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }\n.global-average-line, .shared-average-line { stroke: var(--global-line); stroke-width: 2.5; stroke-dasharray: 6 5; }\n.recent-average-line { stroke: var(--recent-line); stroke-width: 2.5; stroke-dasharray: 2 5; }\n.global-average-label { fill: var(--global-text); font: 12px Manrope, system-ui, sans-serif; }\n.recent-average-label { fill: var(--recent-text); font: 12px Manrope, system-ui, sans-serif; }\n.score-dot { fill: var(--focus); stroke: var(--surface); stroke-width: 2.5; cursor: pointer; }\n.score-dot.trend-latest { fill: var(--latest-point); stroke-width: 3; }\n.distribution-bar { fill: var(--focus); }\n.point-detail { min-height: 20px; margin: 8px 0 0; color: var(--detail); font-size: 14px; line-height: 20px; }\n.table-wrap { overflow-x: auto; }\ntable { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }\nth { color: var(--secondary); font-weight: 600; text-align: left; }\ntd, th { padding: 12px 8px; border-bottom: 1px solid var(--divider); }\ntd:nth-child(2), td:nth-child(3) { font-variant-numeric: tabular-nums; }\n.delete-prompt { display: block; margin-bottom: 8px; }\ntd button { margin: 2px 4px 2px 0; padding: 4px 8px; }\n.empty-history { margin: 0; padding: 24px; border-radius: 8px; background: var(--soft); color: var(--secondary); }\n.pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; font-size: 14px; }\n.backup-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }\n.clear-data { margin-top: 24px; }\n.clear-open, .clear-confirm { color: var(--error); border-color: var(--danger-border); }\n.clear-confirmation { margin-top: 12px; padding: 16px; border: 1px solid var(--error-border); border-radius: 8px; background: var(--error-soft); }\n.clear-confirmation p { margin: 0; }\n.clear-confirmation .clear-active-warning { margin-top: 12px; }\n.clear-active-warning strong { font-weight: 700; }\n.clear-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }\n.clear-error { color: var(--error); margin-top: 12px !important; }\n.import-label { display: inline-flex; align-items: center; position: relative; cursor: pointer; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); padding: 8px 12px; font-size: 14px; line-height: 20px; }\n.import-label input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }\n@media (max-width: 600px) {\n  .panel-header { padding: 16px; }\n  .content { padding: 16px 16px 32px; gap: 16px; }\n  section { padding: 16px; }\n  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .metric { padding: 12px; }\n  .metric strong { font-size: 18px; line-height: 28px; }\n  thead { display: none; }\n  tr { display: grid; padding: 12px 0; border-bottom: 1px solid var(--divider); }\n  td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; text-align: right; }\n  td::before { content: attr(data-label); color: var(--secondary); text-align: left; }\n  td:last-child { flex-wrap: wrap; }\n  .pagination { gap: 8px; }\n}\n\n.tabs { display: flex; gap: 8px; padding: 12px 20px; }\n.tabs [aria-selected="true"] { font-weight: 700; text-decoration: underline; }\n.rating-scale { margin-top: 12px; }\n.rating-scale-labels { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: end; gap: 0; }\n.rating-scale-label { position: relative; min-width: 0; padding-bottom: 4px; color: var(--secondary); font-size: 12px; line-height: 16px; font-weight: 600; text-align: center; white-space: nowrap; }\n.rating-scale-label.current-band { color: var(--success); font-weight: 800; }\n.rating-current { display: block; font-size: 10px; line-height: 12px; font-weight: 700; }\n.rating-range { display: block; width: 100%; margin: 0; accent-color: var(--focus); cursor: pointer; }\n.rating-selection { display: block; min-height: 24px; margin-top: 6px; color: var(--ink); font-size: 14px; line-height: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }\n.achievement p { margin: 8px 0; color: var(--secondary); font-size: 14px; line-height: 20px; }\n.toast { position: fixed; top: 16px; right: 16px; z-index: 100000; box-sizing: border-box; width: min(280px, calc(100vw - 32px)); padding: 16px 24px; background: var(--surface); border: 2px solid var(--brand-border); border-radius: 8px; box-shadow: var(--shadow-toast); color: var(--toast-ink); pointer-events: none; animation: toast-enter 500ms var(--motion) both; }\n.toast-title { display: block; color: var(--success); font-size: 12px; font-weight: 700; letter-spacing: .08em; }\n.toast-text { display: block; margin-top: 4px; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }\n.toast-description { display: block; margin-top: 8px; font-size: 14px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }\n.toast.toast-exit { animation: toast-exit 500ms cubic-bezier(.22, 1, .36, 1) both; }\n@keyframes toast-enter { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: translateY(0); } }\n@keyframes toast-exit { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-16px); } }\n@media (prefers-reduced-motion: reduce) {\n  @keyframes toast-enter { from { opacity: 0; } to { opacity: 1; } }\n  @keyframes toast-exit { from { opacity: 1; } to { opacity: 0; } }\n}\n\n.entry { max-width: 100%; }\n.rating-badge { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 72px; min-height: 40px; padding: 5px 10px; border-radius: var(--radius-sm); background: var(--rating-unrated-surface); color: var(--rating-unrated-ink); font-size: 18px; line-height: 28px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }\n.rating-badge[data-rating-group="unrated"] { font-size: 14px; line-height: 20px; }\n.rating-badge[data-rating-group="c"] { background: var(--rating-c-surface); color: var(--rating-c-ink); }\n.rating-badge[data-rating-group="b"] { background: var(--rating-b-surface); color: var(--rating-b-ink); }\n.rating-badge[data-rating-group="a"] { background: var(--rating-a-surface); color: var(--rating-a-ink); }\n.rating-badge[data-rating-group="s"] { background: var(--rating-s-surface); color: var(--rating-s-ink); }\n.sheet { max-width: 100vw; }\n.content, .records-view, .achievements-view, section, .chart { min-width: 0; }\n.records-view, .achievements-view { display: grid; gap: 24px; }\n.rating-overview { border-color: var(--brand-border); background: var(--surface); }\n.rating-summary { margin: 0; }\n.rating-grade { display: inline-block; color: var(--rating-unrated-ink); font-size: 30px; line-height: 36px; font-weight: 700; vertical-align: baseline; }\n.rating-overview[data-rating-group="c"] .rating-grade { color: var(--rating-c-ink); }\n.rating-overview[data-rating-group="b"] .rating-grade { color: var(--rating-b-ink); }\n.rating-overview[data-rating-group="a"] .rating-grade { color: var(--rating-a-ink); }\n.rating-overview[data-rating-group="s"] .rating-grade { color: var(--rating-s-ink); }\n.rating-summary-detail { margin-left: 8px; color: var(--secondary); font-size: 14px; line-height: 20px; }\n.rating-current-summary { margin: 8px 0 0; color: var(--secondary); font-size: 14px; line-height: 20px; }\n.key-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }\n.key-metrics .metric { background: var(--surface); border-color: var(--border); }\n.key-metrics .metric strong { font-size: 24px; line-height: 32px; font-variant-numeric: tabular-nums; }\n.tabs { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; margin: 16px 32px 0; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--soft); }\n.tab-indicator { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: var(--radius-sm); background: var(--surface); box-shadow: var(--shadow-control); pointer-events: none; transition: transform 500ms var(--motion); }\n.tabs[data-selected="achievements"] .tab-indicator { transform: translateX(100%); }\n.tabs [role="tab"] { position: relative; z-index: 1; border: 0; background: transparent; font-size: 16px; line-height: 24px; font-weight: 600; }\n.tabs [aria-selected="true"] { text-decoration: none; }\n.backup-feedback { margin: 12px 0 0; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--success-surface); color: var(--success); font-size: 14px; line-height: 20px; }\n.backup-feedback.error { background: var(--error-surface); color: var(--error); }\n.achievements-view section { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-content: start; gap: 12px; }\n.achievements-view section h3 { grid-column: 1 / -1; margin-bottom: 4px; }\n.achievement { align-self: start; min-width: 0; padding: 16px; border: 1px solid var(--achievement-border); border-radius: var(--radius-sm); background: var(--achievement-locked); }\n.achievement.unlocked { border-color: var(--achievement-unlocked-border); background: var(--achievement-unlocked); }\n.achievement-name { color: var(--ink); font-size: 16px; line-height: 24px; font-weight: 600; }\n.achievement-state { display: block; width: fit-content; margin-bottom: 8px; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--soft); color: var(--secondary); font-size: 12px; line-height: 16px; font-weight: 600; }\n.achievement.unlocked .achievement-state { background: var(--success-surface); color: var(--achievement-accent); }\n.achievement-name { display: block; }\n.achievement progress { display: block; width: 100%; max-width: 100%; height: 12px; margin: 12px 0 4px; accent-color: var(--achievement-accent); }\n.panel-header { position: sticky; top: 0; z-index: 5; align-items: center; gap: 16px; padding: 10px 32px; }\n.content { gap: 16px; padding-top: 16px; }\n.tabs { position: sticky; top: 73px; z-index: 5; margin: 0; padding: 4px 32px; border-radius: 0; background: var(--surface); }\n.key-metrics .metric { padding: 8px 0; background: transparent; border: 0; }\n.rating-comparison { margin: 6px 0; color: var(--secondary); font-size: 14px; }\n.rating-progress-wrap { margin-top: 10px; }\n.rating-progress { display: block; width: 100%; height: 8px; margin: 0; accent-color: var(--focus); }\n.rating-progress-limits { display: flex; justify-content: space-between; margin-top: 4px; color: var(--secondary); opacity: .9; font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }\n.achievement-filters, .achievement-categories { display: flex; flex-wrap: wrap; gap: 8px; }\n.achievement-filters button[aria-pressed="true"], .achievement-categories button[aria-pressed="true"] { background: var(--brand); color: var(--white); }\n.recommended-achievements p { margin: 0; }\n.sheet button:focus-visible, .sheet input:focus-visible, .sheet summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; scroll-margin-top: 130px; }\n@media (max-width: 600px) { .panel-header { padding: 8px 16px; } .tabs { top: 69px; padding: 4px 16px; } .key-metrics { gap: 4px; } .key-metrics .metric strong { font-size: 18px; } }\n.toast { overflow: hidden; }\n.toast-timer { position: absolute; right: 0; bottom: 0; left: 0; height: 4px; background: var(--success); transform-origin: left center; animation: toast-timer 4s linear forwards; }\n@keyframes toast-timer { to { transform: scaleX(0); } }\n@media (max-width: 600px) {\n  .tabs { margin: 12px 16px 0; }\n  .records-view, .achievements-view { gap: 16px; }\n  .key-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .key-metrics .metric:first-child { grid-column: 1 / -1; }\n  .rating-scale-label:not(.current-band):not(:nth-child(1)):not(:nth-child(4)):not(:nth-child(7)):not(:nth-child(10)):not(:nth-child(12)) { visibility: hidden; }\n  .achievements-view section { grid-template-columns: 1fr; }\n  .section-heading { align-items: stretch; }\n  .segmented { width: 100%; }\n  .segmented button { flex: 1; }\n}\n@media (prefers-reduced-motion: reduce) {\n  .tab-indicator { transition: none; }\n  .toast-timer { animation: none; transform: none; }\n}\n\n.records-view.opening .rating-grade { animation: opening-rise 420ms var(--motion) both; }\n.records-view.opening .key-metrics .metric strong { animation: opening-rise 440ms var(--motion) both; }\n.records-view.opening .key-metrics .metric:nth-child(2) strong { animation-delay: 60ms; }\n.records-view.opening .key-metrics .metric:nth-child(3) strong { animation-delay: 120ms; }\n.records-view.opening .trend-latest { animation: point-arrive 500ms var(--motion) both; transform-box: fill-box; transform-origin: center; }\n.rating-badge.rating-change { animation: rating-arrive 500ms var(--motion) both; }\n.history-new { animation: row-arrive 650ms var(--motion) both; }\n.score-dot.new-point { animation: point-arrive 650ms var(--motion) both; transform-box: fill-box; transform-origin: center; }\n.toast.achievement-toast .toast-title { padding-right: 40px; }\n.toast-tiles { display: none; position: absolute; top: 10px; right: 16px; width: 36px; height: 28px; pointer-events: none; }\n.toast.achievement-toast .toast-tiles { display: block; }\n.toast-tiles i { position: absolute; width: 10px; height: 10px; border: 1px solid var(--achievement-unlocked-border); border-radius: 2px; background: var(--achievement-unlocked); box-shadow: var(--shadow-control); }\n.toast-tiles i:nth-child(1) { top: 4px; left: 8px; animation: tile-top-left 650ms var(--motion) both; }\n.toast-tiles i:nth-child(2) { top: 4px; left: 18px; animation: tile-top-right 650ms var(--motion) both; }\n.toast-tiles i:nth-child(3) { top: 14px; left: 8px; animation: tile-bottom-left 650ms var(--motion) both; }\n.toast-tiles i:nth-child(4) { top: 14px; left: 18px; animation: tile-bottom-right 650ms var(--motion) both; }\n@keyframes opening-rise { from { opacity: .25; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }\n@keyframes rating-arrive { from { opacity: .5; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }\n@keyframes row-arrive { from { opacity: .35; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }\n@keyframes point-arrive { from { opacity: .35; transform: scale(.55); } to { opacity: 1; transform: scale(1); } }\n@keyframes tile-top-left { from { opacity: 0; transform: translate(-8px, -8px); } to { opacity: 1; transform: translate(0); } }\n@keyframes tile-top-right { from { opacity: 0; transform: translate(8px, -8px); } to { opacity: 1; transform: translate(0); } }\n@keyframes tile-bottom-left { from { opacity: 0; transform: translate(-8px, 8px); } to { opacity: 1; transform: translate(0); } }\n@keyframes tile-bottom-right { from { opacity: 0; transform: translate(8px, 8px); } to { opacity: 1; transform: translate(0); } }\n@media (prefers-reduced-motion: reduce) {\n  .records-view.opening .rating-grade,\n  .records-view.opening .key-metrics .metric strong,\n  .records-view.opening .trend-latest,\n  .rating-badge.rating-change,\n  .history-new,\n  .score-dot.new-point { animation: none; }\n  .toast.achievement-toast .toast-tiles { display: none; }\n}\n';
 
   // src/charts.js
   var SVG_NS = "http://www.w3.org/2000/svg";
   var decimal = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  var integer = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 0 });
   function svgElement(name, attributes = {}) {
     const element = document.createElementNS(SVG_NS, name);
     for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
@@ -1032,6 +1065,30 @@
     const available = container.clientWidth || (globalThis.innerWidth ? globalThis.innerWidth - 64 : 700);
     return Math.min(700, Math.max(280, available));
   }
+  function axisBounds(values) {
+    const lowest = Math.min(...values);
+    const highest = Math.max(...values);
+    const padding = Math.max(1, (highest - lowest || Math.abs(highest)) * 0.1);
+    const lower = lowest < 0 ? lowest - padding : Math.max(0, lowest - padding);
+    const upper = highest + padding;
+    const roughStep = Math.max(1, (upper - lower) / 4);
+    const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+    const scaled = roughStep / magnitude;
+    const step = (scaled <= 1 ? 1 : scaled <= 2 ? 2 : scaled <= 5 ? 5 : 10) * magnitude;
+    const min = Math.floor(lower / step) * step;
+    const max = Math.max(Math.ceil(upper / step) * step, min + 2 * step);
+    return { min, max, step };
+  }
+  function appendLegend(chart, x, y, lineClass, labelClass, label) {
+    const key = svgElement("path", {
+      d: `M ${x} ${y - 4} L ${x + 24} ${y - 4}`,
+      class: lineClass,
+      "data-legend-key": "true"
+    });
+    const text = svgElement("text", { x: x + 30, y, class: labelClass });
+    text.textContent = label;
+    chart.append(key, text);
+  }
   function renderTrendChart(container, points, { average, recent100Average }, onSelect, { selectedId = null, restoreFocus = false, highlightId = null } = {}) {
     container.replaceChildren();
     if (!points.length) {
@@ -1043,16 +1100,12 @@
     const height = 240;
     const left = 58;
     const right = 20;
-    const top = 18;
+    const top = compact ? 62 : 46;
     const bottom = 35;
     const values = points.map((point) => point.score);
     if (average !== null) values.push(average);
     if (recent100Average !== null) values.push(recent100Average);
-    const valueMin = Math.min(...values);
-    const valueMax = Math.max(...values);
-    const padding = Math.max(1, (valueMax - valueMin || Math.abs(valueMax)) * 0.1);
-    const min = valueMin < 0 ? valueMin - padding : Math.max(0, valueMin - padding);
-    const max = valueMax + padding;
+    const { min, max, step } = axisBounds(values);
     const firstIndex = points[0].index;
     const lastIndex = points[points.length - 1].index;
     const x = (point) => firstIndex === lastIndex ? (left + width - right) / 2 : coordinate(point.index, firstIndex, lastIndex, left, width - right);
@@ -1063,10 +1116,10 @@
       "aria-label": "成绩变化图。使用左右方向键查看对局。",
       tabindex: 0
     });
-    for (const [value, label] of [[max, Math.round(max)], [min, Math.round(min)]]) {
+    for (let value = min; value <= max + step / 2; value += step) {
       const line = svgElement("line", { x1: left, y1: y(value), x2: width - right, y2: y(value), class: "grid-line" });
       const text = svgElement("text", { x: left - 8, y: y(value) + 4, "text-anchor": "end", class: "axis-label" });
-      text.textContent = String(label);
+      text.textContent = integer.format(value);
       chart.append(line, text);
     }
     const sharedAverage = average !== null && average === recent100Average;
@@ -1074,27 +1127,23 @@
       value: average,
       lineClass: "shared-average-line",
       labelClass: "global-average-label",
-      label: compact ? `全局/近百局 ${decimal.format(average)}` : `全局 / 近 100 局均值 ${decimal.format(average)}`,
-      anchor: "start",
-      labelX: left + 6
+      label: compact ? `全局/近百局 ${decimal.format(average)}` : `全局 / 近 100 局均值 ${decimal.format(average)}`
     }] : [
       {
         value: average,
         lineClass: "global-average-line",
         labelClass: "global-average-label",
-        label: average === null ? "" : `${compact ? "全局" : "全局均值"} ${decimal.format(average)}`,
-        anchor: "start",
-        labelX: left + 6
+        label: average === null ? "" : `${compact ? "全局" : "全局均值"} ${decimal.format(average)}`
       },
       {
         value: recent100Average,
         lineClass: "recent-average-line",
         labelClass: "recent-average-label",
-        label: recent100Average === null ? "" : `${compact ? "近百局" : "近 100 局均值"} ${decimal.format(recent100Average)}`,
-        anchor: "end",
-        labelX: width - right - 6
+        label: recent100Average === null ? "" : `${compact ? "近百局" : "近 100 局均值"} ${decimal.format(recent100Average)}`
       }
     ];
+    appendLegend(chart, 12, 16, "score-line", "axis-label", "单局分数");
+    let legendRow = 0;
     for (const reference of references) {
       if (reference.value === null) continue;
       const lineY = y(reference.value);
@@ -1105,14 +1154,11 @@
         y2: lineY,
         class: reference.lineClass
       });
-      const label = svgElement("text", {
-        x: reference.labelX,
-        y: lineY + (reference.lineClass === "recent-average-line" && lineY <= height - bottom - 16 ? 14 : -6),
-        "text-anchor": reference.anchor,
-        class: reference.labelClass
-      });
-      label.textContent = reference.label;
-      chart.append(line, label);
+      const legendX = compact || legendRow > 0 ? 12 : 150;
+      const legendY = compact ? 32 + legendRow * 16 : legendRow > 0 ? 34 : 16;
+      appendLegend(chart, legendX, legendY, reference.lineClass, reference.labelClass, reference.label);
+      chart.append(line);
+      legendRow++;
     }
     if (points.length > 1) {
       const scorePath = svgElement("path", {
@@ -1218,13 +1264,13 @@
 
   // src/panel.js
   var PAGE_SIZE = 20;
-  var integer = new Intl.NumberFormat("zh-CN");
+  var integer2 = new Intl.NumberFormat("zh-CN");
   var decimal2 = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   var percent = new Intl.NumberFormat("zh-CN", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
   function dateTime(value) {
     return new Date(value).toLocaleString(void 0, { dateStyle: "medium", timeStyle: "short" });
   }
-  function metric(value, formatter = integer) {
+  function metric(value, formatter = integer2) {
     return value === null ? "暂无数据" : formatter.format(value);
   }
   function createCell(label, value) {
@@ -1257,35 +1303,35 @@
       <div class="backdrop"></div>
       <div class="sheet" role="dialog" aria-modal="true" aria-label="我的 2048 战绩" tabindex="-1">
         <header class="panel-header">
-          <div><p class="eyebrow">本地战绩</p><h2>我的 2048 战绩</h2><p class="panel-status">等待新局</p></div>
+          <div><p class="eyebrow">本地战绩</p><h2>我的 2048 战绩</h2></div>
           <button class="close-button" type="button" aria-label="关闭战绩面板">关闭</button>
         </header>
         <div class="tabs" role="tablist" aria-label="面板页签" data-selected="records"><span class="tab-indicator" aria-hidden="true"></span><button id="records-tab" type="button" role="tab" aria-selected="true" aria-controls="records-panel" tabindex="0" data-tab="records">战绩</button><button id="achievements-tab" type="button" role="tab" aria-selected="false" aria-controls="achievements-panel" tabindex="-1" data-tab="achievements">成就</button></div>
-        <div class="content"><div id="records-panel" class="records-view" role="tabpanel" aria-labelledby="records-tab">
-          <section class="rating-overview" data-rating-group="unrated" aria-labelledby="rating-heading"><h3 id="rating-heading">近期评级</h3><p class="rating-summary"><strong class="rating-grade">未评级</strong><span class="rating-summary-detail"></span></p><p class="rating-current-summary"></p><div class="key-metrics" aria-label="关键战绩"></div><details><summary>查看评级标准</summary><p class="scope-note">横轴按档位顺序排列；下方显示所选档的实际分数区间。</p><div class="rating-scale"><div class="rating-scale-labels" aria-hidden="true"></div><input class="rating-range" type="range" min="0" step="1" aria-label="查看评级档位" aria-describedby="rating-selection"><output class="rating-selection" id="rating-selection"></output></div></details></section>
+        <div class="content"><div id="records-panel" class="records-view" role="tabpanel" aria-labelledby="records-tab"><p class="panel-status" role="status">等待新局</p>
+          <section class="rating-overview" data-rating-group="unrated" aria-labelledby="rating-heading"><h3 id="rating-heading">近期评级</h3><p class="rating-summary"><strong class="rating-grade">未评级</strong><span class="rating-summary-detail"></span></p><p class="rating-current-summary"></p><p class="rating-comparison"></p><div class="rating-progress-wrap" hidden><progress class="rating-progress"></progress><div class="rating-progress-limits"><span class="rating-min"></span><span class="rating-max"></span></div></div><div class="key-metrics" aria-label="关键战绩"></div><details><summary>查看评级标准</summary><p class="scope-note">横轴按档位顺序排列；下方显示所选档的实际分数区间。</p><div class="rating-scale"><div class="rating-scale-labels" aria-hidden="true"></div><input class="rating-range" type="range" min="0" step="1" aria-label="查看评级档位" aria-describedby="rating-selection"><output class="rating-selection" id="rating-selection"></output></div></details></section>
           <p class="message" role="status" hidden></p>
-          <section aria-labelledby="trend-heading">
+          <section class="first-run" hidden><h3>从新局开始记录</h3><p>打开一局新游戏，完整游玩至正常结束，且不要使用撤销等技能。完成 10 局有效终局后形成近期评级。</p><p>成就和备份功能现在也可以使用。</p></section>
+          <section class="trend-section" aria-labelledby="trend-heading">
             <div class="section-heading"><h3 id="trend-heading">成绩变化</h3>
               <div class="segmented" aria-label="成绩变化范围">
                 <button type="button" data-range="recent" aria-pressed="true">最近 100 局</button>
                 <button type="button" data-range="all" aria-pressed="false">全部</button>
               </div>
             </div>
-            <p class="chart-note">横轴为有效对局序号；参考线显示全局和近 100 局平均分。</p>
-            <div class="legend"><span><i class="legend-score"></i>单局分数</span><span class="legend-global"><i class="legend-global-average"></i><span class="legend-label"></span></span><span class="legend-recent"><i class="legend-recent-average"></i><span class="legend-label"></span></span></div>
+            <p class="chart-note trend-scope">横轴为有效对局序号；参考线显示全局和近 100 局平均分。</p>
             <div class="trend-chart chart"></div><p class="point-detail" role="status"></p>
           </section>
-          <section aria-labelledby="overview-heading">
+          <section class="overview-section" aria-labelledby="overview-heading">
             <h3 id="overview-heading">全量概览</h3>
             <div class="metrics"></div>
             <p class="scope-note">统计仅包含正常结束的对局。请在单个游戏标签页中使用。</p>
           </section>
-          <section aria-labelledby="distribution-heading">
+          <section class="distribution-section" aria-labelledby="distribution-heading">
             <h3 id="distribution-heading">每局最大数字</h3>
             <p class="chart-note">每局只计入恰好达到的最大数字分组。</p>
             <div class="distribution-chart chart"></div>
           </section>
-          <section aria-labelledby="history-heading">
+          <section class="history-section" aria-labelledby="history-heading">
             <h3 id="history-heading">历史战绩</h3>
             <p class="empty-history" hidden>还没有战绩。完成一局后，这里会自动记录。</p>
             <div class="table-wrap"><table><thead><tr><th scope="col">结束时间</th><th scope="col">分数</th><th scope="col">最大数字</th></tr></thead><tbody></tbody></table></div>
@@ -1330,6 +1376,9 @@
     let selectedRatingIndex = null;
     let openingTimer = null;
     let ratingChangeTimer = null;
+    let achievementFilter = "all";
+    let achievementCategory = "all";
+    let historyReadFailed = false;
     function announce(text, isError = false) {
       message.hidden = !text;
       message.textContent = text;
@@ -1380,7 +1429,7 @@
       queueToast("成就解锁", achievement.name, achievement.description, "achievement");
     }
     function ratingRange(band) {
-      return `均分 ≥${integer.format(band.min)}${band.max === null ? "" : `，<${integer.format(band.max)}`}`;
+      return `均分 ≥${integer2.format(band.min)}${band.max === null ? "" : `，<${integer2.format(band.max)}`}`;
     }
     function ratingGroup(grade) {
       return grade ? grade[0].toLowerCase() : "unrated";
@@ -1395,7 +1444,8 @@
       find(".rating-selection").textContent = `所选 ${text}${band.grade === currentGrade ? "（当前评级）" : ""}`;
     }
     function renderRatingAndAchievements(savedRecordId = null) {
-      const rating = calculateRating(records);
+      const feedback = calculateRatingFeedback(records);
+      const rating = feedback.rating;
       const label = rating.rated ? rating.grade : "未评级";
       const badge = find(".rating-badge");
       const previousGrade = badge.dataset.grade ?? "";
@@ -1413,7 +1463,19 @@
       find(".rating-grade").textContent = label;
       find(".rating-summary-detail").textContent = rating.rated ? `近 10 局均分 ${decimal2.format(rating.average)}` : `${rating.sampleCount} / 10 局`;
       const currentBand = RATING_BANDS.find((band) => band.grade === rating.grade);
-      find(".rating-current-summary").textContent = currentBand ? `当前 ${label} 档：${ratingRange(currentBand)}` : `再完成 ${10 - rating.sampleCount} 局有效终局后形成评级。`;
+      find(".rating-current-summary").textContent = currentBand ? feedback.nextBand ? `近 10 局均分再提高 ${integer2.format(feedback.gap)} 分可达 ${feedback.nextBand.grade}。` : "已达到最高档 SSS。" : `再完成 ${feedback.remainingGames} 局有效终局后形成评级。`;
+      const comparison = feedback.comparison;
+      find(".rating-comparison").textContent = comparison ? `较前 10 局${{ up: "上升", down: "下降", flat: "持平" }[comparison.direction]} ${decimal2.format(comparison.difference)} 分` : "";
+      const progressWrap = find(".rating-progress-wrap");
+      progressWrap.hidden = feedback.progress === null;
+      if (feedback.progress !== null) {
+        const progress = find(".rating-progress");
+        progress.max = 1;
+        progress.value = feedback.progress;
+        progress.setAttribute("aria-label", `${label} 档内进度：${integer2.format(currentBand.min)} 至 ${integer2.format(currentBand.max)} 分`);
+        find(".rating-min").textContent = integer2.format(currentBand.min);
+        find(".rating-max").textContent = integer2.format(currentBand.max);
+      }
       const labels = find(".rating-scale-labels");
       labels.replaceChildren();
       RATING_BANDS.forEach((band) => {
@@ -1432,21 +1494,95 @@
       find(".rating-range").max = String(RATING_BANDS.length - 1);
       if (selectedRatingIndex === null) selectedRatingIndex = Math.max(0, RATING_BANDS.findIndex((band) => band.grade === rating.grade));
       updateRatingSelection(rating.grade);
+      renderAchievements();
+    }
+    function renderAchievements() {
       const view = find(".achievements-view");
       view.replaceChildren();
       const categories = { games: "对局积累", tile: "数字突破", score: "分数突破", special: "特殊成就" };
       const achievements = calculateAchievementProgress(records, storage.getUnlocks());
+      const count = document.createElement("h3");
+      count.textContent = `成就 ${achievements.filter((item) => item.unlocked).length} / ${achievements.length}`;
+      view.append(count);
+      const filters = document.createElement("div");
+      filters.className = "achievement-filters";
+      for (const [value, label] of [["all", "全部"], ["locked", "未解锁"], ["unlocked", "已解锁"]]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.setAttribute("aria-pressed", String(achievementFilter === value));
+        button.addEventListener("click", () => {
+          achievementFilter = value;
+          renderAchievements();
+          view.querySelector(`.achievement-filters [data-filter="${value}"]`)?.focus();
+        });
+        button.dataset.filter = value;
+        filters.append(button);
+      }
+      view.append(filters);
+      const categoryOptions = achievements.filter((item) => achievementFilter === "all" || item.unlocked === (achievementFilter === "unlocked"));
+      if (achievementCategory !== "all" && !categoryOptions.some((item) => item.category === achievementCategory)) achievementCategory = "all";
+      const categoriesNav = document.createElement("div");
+      categoriesNav.className = "achievement-categories";
+      for (const [value, label] of [["all", "全部分类"], ...Object.entries(categories).filter(([category]) => categoryOptions.some((item) => item.category === category))]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.setAttribute("aria-pressed", String(achievementCategory === value));
+        button.addEventListener("click", () => {
+          achievementCategory = value;
+          renderAchievements();
+          view.querySelector(`.achievement-categories [data-category="${value}"]`)?.focus();
+        });
+        button.dataset.category = value;
+        categoriesNav.append(button);
+      }
+      view.append(categoriesNav);
+      const visible = achievements.filter((item) => (achievementFilter === "all" || item.unlocked === (achievementFilter === "unlocked")) && (achievementCategory === "all" || item.category === achievementCategory));
+      if (achievementFilter === "all" && achievementCategory === "all") {
+        const recommended = recommendAchievements(achievements);
+        if (recommended.length) {
+          const section = document.createElement("section");
+          section.className = "recommended-achievements";
+          const heading = document.createElement("h3");
+          heading.textContent = "近期目标";
+          section.append(heading);
+          for (const item of recommended) {
+            const entry = document.createElement("p");
+            entry.textContent = `${item.name} · ${integer2.format(item.current)} / ${integer2.format(item.target)}，还差 ${integer2.format(item.target - item.current)}`;
+            section.append(entry);
+          }
+          view.append(section);
+        }
+      }
+      if (!visible.length) {
+        const empty = document.createElement("section");
+        empty.append(document.createTextNode("当前筛选没有成就。 "));
+        const reset = document.createElement("button");
+        reset.type = "button";
+        reset.textContent = "返回全部";
+        reset.addEventListener("click", () => {
+          achievementFilter = "all";
+          achievementCategory = "all";
+          renderAchievements();
+          view.querySelector(".achievement-filters button")?.focus();
+        });
+        empty.append(reset);
+        view.append(empty);
+      }
       for (const [category, title] of Object.entries(categories)) {
+        const items = visible.filter((item) => item.category === category);
+        if (!items.length) continue;
         const section = document.createElement("section");
         const heading = document.createElement("h3");
         heading.textContent = title;
         section.append(heading);
-        for (const achievement of achievements.filter((item) => item.category === category)) {
+        for (const achievement of items) {
           const item = document.createElement("div");
           item.className = "achievement";
           const state = document.createElement("span");
           state.className = "achievement-state";
-          state.textContent = achievement.unlocked ? "已解锁" : "未解锁";
+          state.textContent = achievement.unlocked ? "已完成" : "未解锁";
           const name = document.createElement("strong");
           name.className = "achievement-name";
           name.textContent = achievement.name;
@@ -1462,8 +1598,9 @@
             progress.max = achievement.target;
             progress.value = Math.min(achievement.current, achievement.target);
             progress.setAttribute("aria-label", `${achievement.name}进度`);
-            const amount = `${achievement.currentIsLowerBound ? "≥" : ""}${integer.format(achievement.current)}`;
-            item.append(progress, document.createTextNode(` ${amount} / ${integer.format(achievement.target)}`));
+            const amount = `${achievement.currentIsLowerBound ? "≥" : ""}${integer2.format(achievement.current)}`;
+            const summary = achievement.unlocked ? `已完成 · ${integer2.format(achievement.target)}${achievement.category === "games" || achievement.id === "hundred-2048" || achievement.id === "streak-10" ? " 局" : ""}` : `${amount} / ${integer2.format(achievement.target)}${achievement.currentIsLowerBound ? "" : `，还差 ${integer2.format(Math.max(0, achievement.target - achievement.current))}${achievement.category === "games" || achievement.id === "hundred-2048" ? " 局" : ""}`}`;
+            item.append(progress, document.createTextNode(` ${summary}`));
           }
           section.append(item);
         }
@@ -1472,11 +1609,8 @@
     }
     function renderMetrics() {
       const definitions = [
-        ["有效局数", integer.format(statistics.count)],
-        ["累计得分", integer.format(statistics.totalScore)],
-        ["历史最高分", metric(statistics.bestScore)],
+        ["累计得分", integer2.format(statistics.totalScore)],
         ["历史最高数字", metric(statistics.maxTile)],
-        ["全局平均分", metric(statistics.average, decimal2)],
         ["中位数", metric(statistics.median, decimal2)],
         ["达到至少 2048", metric(statistics.rate2048, percent)],
         ["达到至少 4096", metric(statistics.rate4096, percent)]
@@ -1497,8 +1631,8 @@
     function renderKeyMetrics() {
       const values = [statistics.count, statistics.bestScore, statistics.average];
       const definitions = [
-        ["有效局数", values[0], integer],
-        ["历史最高分", values[1], integer],
+        ["有效局数", values[0], integer2],
+        ["历史最高分", values[1], integer2],
         ["全局平均分", values[2], decimal2]
       ];
       keyMetricFrames.forEach(cancelAnimationFrame);
@@ -1522,23 +1656,13 @@
           const progress = Math.min(1, (now - start) / 500);
           const eased = 1 - (1 - progress) ** 3;
           const intermediate = previous + (value - previous) * eased;
-          number.textContent = formatter.format(formatter === integer ? Math.round(intermediate) : intermediate);
+          number.textContent = formatter.format(formatter === integer2 ? Math.round(intermediate) : intermediate);
           if (progress < 1) keyMetricFrames.push(requestAnimationFrame(frame));
           else number.textContent = formatter.format(value);
         };
         keyMetricFrames.push(requestAnimationFrame(frame));
       });
       previousKeyMetrics = values;
-    }
-    function renderLegend() {
-      const global = find(".legend-global");
-      const recent = find(".legend-recent");
-      const same = statistics.average !== null && statistics.average === statistics.recent100Average;
-      global.querySelector(".legend-label").textContent = same ? `全局平均分 / 近 100 局平均分相同：${metric(statistics.average, decimal2)}` : `全局平均分：${metric(statistics.average, decimal2)}`;
-      recent.hidden = same;
-      if (!same) {
-        recent.querySelector(".legend-label").textContent = `近 100 局平均分：${metric(statistics.recent100Average, decimal2)}`;
-      }
     }
     function renderHistory(savedRecordId = null) {
       const totalPages = Math.max(1, Math.ceil(statistics.history.length / PAGE_SIZE));
@@ -1554,8 +1678,8 @@
         if (record.id === savedRecordId) row.classList.add("history-new");
         row.append(
           createCell("结束时间", dateTime(record.endedAt)),
-          createCell("分数", integer.format(record.score)),
-          createCell("最大数字", integer.format(record.maxTile))
+          createCell("分数", integer2.format(record.score)),
+          createCell("最大数字", integer2.format(record.maxTile))
         );
         body.append(row);
       });
@@ -1565,15 +1689,25 @@
     }
     function render(savedRecordId = null) {
       if (!opened) return;
+      const empty = statistics.count === 0 && !historyReadFailed;
+      find(".first-run").hidden = !empty;
+      find(".trend-section").hidden = empty;
+      find(".distribution-section").hidden = empty;
+      find(".history-section").hidden = empty;
+      find(".segmented").hidden = statistics.count <= 100;
+      find(".trend-scope").textContent = `当前展示 ${showAll ? statistics.count : Math.min(statistics.count, 100)} 局有效终局；评级看近 10 局，图表最多看近 100 局；参考线分别为全局均分和近 100 局均分。`;
       renderKeyMetrics();
       renderMetrics();
-      renderLegend();
+      if (empty) {
+        hasRenderedOpen = true;
+        return;
+      }
       const points = showAll ? statistics.trend : statistics.trend.slice(-100);
       const chartHadFocus = shadow.activeElement === find(".trend-chart svg");
       find(".point-detail").textContent = "";
       selectedTrendId = renderTrendChart(find(".trend-chart"), points, statistics, (point) => {
         selectedTrendId = point.id;
-        find(".point-detail").textContent = `第 ${point.index} 局 · ${dateTime(point.endedAt)} · ${integer.format(point.score)} 分 · 最大数字 ${integer.format(point.maxTile)}`;
+        find(".point-detail").textContent = `第 ${point.index} 局 · ${dateTime(point.endedAt)} · ${integer2.format(point.score)} 分 · 最大数字 ${integer2.format(point.maxTile)}`;
       }, { selectedId: selectedTrendId, restoreFocus: chartHadFocus, highlightId: savedRecordId });
       renderDistributionChart(find(".distribution-chart"), statistics.distribution);
       renderHistory(savedRecordId);
@@ -1582,12 +1716,23 @@
     function refresh({ savedRecordId = null } = {}) {
       try {
         records = storage.listRecords().filter((record) => record.qualified === true);
+        historyReadFailed = false;
+        find(".rating-overview").hidden = false;
+        find(".overview-section").hidden = false;
         statistics = calculateStatistics(records);
         renderRatingAndAchievements(savedRecordId);
         render(savedRecordId);
         announce("");
-      } catch (error) {
-        announce(`读取历史失败：${error.message}`, true);
+      } catch {
+        historyReadFailed = true;
+        find(".rating-overview").hidden = true;
+        find(".overview-section").hidden = true;
+        find(".first-run").hidden = true;
+        find(".trend-section").hidden = true;
+        find(".distribution-section").hidden = true;
+        find(".history-section").hidden = true;
+        find(".achievements-view").textContent = "暂时无法读取历史战绩和成就。请检查脚本存储权限，然后刷新页面重试。";
+        announce("暂时无法读取历史战绩。请检查脚本存储权限，然后重新打开面板或刷新页面重试。", true);
       }
     }
     function isolateKeyboard(event) {
@@ -1645,6 +1790,7 @@
       find(".tabs").dataset.selected = button.dataset.tab;
       find(".records-view").hidden = button.dataset.tab !== "records";
       find(".achievements-view").hidden = button.dataset.tab !== "achievements";
+      find(".sheet").scrollTop = 0;
       if (button.dataset.tab === "records" && opened) render();
     }
     findAll("[data-tab]").forEach((button) => {
@@ -1709,9 +1855,9 @@
         announce("");
         backupFeedback("");
         queueToast("清除完成", "所有数据已清除。");
-      } catch (error) {
+      } catch {
         const detail = find(".clear-error");
-        detail.textContent = `清除未完成：${error.message}。请重试。`;
+        detail.textContent = "清除未完成。请检查脚本存储权限，然后重试。";
         detail.hidden = false;
       }
     });
@@ -1728,8 +1874,8 @@
         setTimeout(() => URL.revokeObjectURL(url), 1e3);
         backupFeedback("");
         queueToast("导出完成", "JSON 备份已下载。");
-      } catch (error) {
-        backupFeedback(`导出失败：${error.message}。请重试。`, true);
+      } catch {
+        backupFeedback("导出失败。请检查浏览器下载权限和脚本存储状态，然后重试。", true);
       }
     });
     find(".import").addEventListener("change", async (event) => {
@@ -1743,9 +1889,9 @@
         const report = storage.importBackup(text);
         refresh();
         const summary = `新增 ${report.added} 条，跳过 ${report.skipped} 条，冲突 ${report.conflicts} 条。`;
-        backupFeedback(report.incomplete ? `导入未完成：${summary}${report.error}。请修复后重新选择备份文件。` : `导入完成：${summary}`, report.incomplete);
-      } catch (error) {
-        backupFeedback(`导入失败：${error.message}。请检查文件并重试。`, true);
+        backupFeedback(report.incomplete ? `导入部分完成：${summary}请检查备份文件与脚本存储状态，然后重新选择文件。` : `导入完成：${summary}`, report.incomplete);
+      } catch {
+        backupFeedback("导入失败。请检查 JSON 备份文件格式与脚本存储权限，然后重试。", true);
       } finally {
         input.value = "";
       }
@@ -1763,10 +1909,10 @@
       }[status] ?? "等待新局";
       find(".entry-status").textContent = short;
       const full = {
-        waiting: "等待新局。",
-        tracking: "正在记录当前对局。",
-        saved: "本局已保存。",
-        invalidated: "本局因使用技能失去战绩资格。",
+        waiting: "等待新局。请从新局开始，在单个游戏标签页中完整追踪，且不要使用撤销等技能。",
+        tracking: "正在记录当前对局。正常结束且未使用撤销等技能后可计入战绩。",
+        saved: "本局已保存并计入战绩。",
+        invalidated: "本局已失去战绩资格。请从新局开始完整追踪，且不要使用撤销等技能。",
         "read-error": "暂时无法读取游戏状态，本局尚未记录。",
         "startup-error": "读取本地追踪状态失败，追踪尚未启动。",
         "save-error": "本局保存失败，请保留页面并重试。",
@@ -1782,7 +1928,7 @@
         statusElement.append(document.createTextNode(" "), retry);
       }
       if (record) {
-        queueToast("战绩已保存", `${integer.format(record.score)} 分 · 最大数字 ${integer.format(record.maxTile)}`);
+        queueToast("战绩已保存", `${integer2.format(record.score)} 分 · 最大数字 ${integer2.format(record.maxTile)}`);
       }
     }
     function setGameKind(kind) {

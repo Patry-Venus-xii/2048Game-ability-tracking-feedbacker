@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateStatistics, calculateRating, RATING_BANDS } from '../src/statistics.js';
+import { calculateStatistics, calculateRating, calculateRatingFeedback, RATING_BANDS } from '../src/statistics.js';
 
 function record(id, score, maxTile, day = 1) {
   return { id, score, maxTile, qualified: true,
@@ -144,4 +144,56 @@ test('a tied end time uses ID order at the 100-game window boundary', () => {
   assert.equal(result.trend[0].id, 'game-000');
   assert.equal(result.trend[100].id, 'game-100');
   assert.equal(result.recent100Average, 51.5);
+});
+
+test('rating feedback uses the raw recent mean for next-band gap and within-band progress', () => {
+  const records = sequentialRecords(10).map((item) => ({ ...item, score: 29282 }));
+  const feedback = calculateRatingFeedback(records);
+  assert.equal(feedback.rating.grade, 'B');
+  assert.equal(feedback.rating.average, 29282);
+  assert.equal(feedback.gap, 718);
+  assert.equal(feedback.nextBand.grade, 'B+');
+  assert.equal(feedback.progress, (29282 - 24000) / 6000);
+  assert.equal(feedback.comparison, null);
+  assert.equal(calculateRatingFeedback(records.map((item) => ({ ...item, score: 30000 }))).rating.grade, 'B+');
+  const fractional = records.map((item) => ({ ...item, score: 29282 }));
+  fractional[0].score = 29283;
+  assert.ok(Math.abs(calculateRatingFeedback(fractional).gap - 717.9) < 1e-9);
+});
+
+test('rating feedback waits for 10 games and compares only two complete eligible windows', () => {
+  for (const count of [0, 1, 9]) {
+    const feedback = calculateRatingFeedback(sequentialRecords(count));
+    assert.equal(feedback.remainingGames, 10 - count);
+    assert.equal(feedback.gap, null);
+    assert.equal(feedback.comparison, null);
+  }
+  const ordered = sequentialRecords(20).map((item, index) => ({ ...item,
+    score: index < 10 ? 28000 : 30000 }));
+  assert.equal(calculateRatingFeedback(ordered.slice(0, 19)).comparison, null);
+  const result = calculateRatingFeedback([...ordered].reverse().concat({
+    ...record('disqualified', 1000000, 2), qualified: false
+  }));
+  assert.deepEqual(result.comparison, {
+    direction: 'up', difference: 2000, recentAverage: 30000, previousAverage: 28000
+  });
+  assert.equal(result.rating.grade, 'B+');
+  assert.equal(calculateRatingFeedback(ordered.map((item) => ({ ...item, score: 28000 }))).comparison.direction, 'flat');
+  assert.deepEqual(calculateRatingFeedback(ordered.map((item, index) => ({ ...item,
+    score: index < 10 ? 30000 : 28000 }))).comparison, {
+    direction: 'down', difference: 2000, recentAverage: 28000, previousAverage: 30000
+  });
+});
+
+test('rating feedback applies ID order to tied times and has no next band at SSS', () => {
+  const tied = sequentialRecords(20).map((item, index) => ({ ...item,
+    endedAt: '2026-01-01T00:00:00.000Z', score: index < 10 ? 20000 : 30000 }));
+  const feedback = calculateRatingFeedback(tied.reverse());
+  assert.equal(feedback.comparison.direction, 'up');
+  assert.equal(feedback.comparison.difference, 10000);
+  const top = calculateRatingFeedback(tied.map((item) => ({ ...item, score: 72000 })));
+  assert.equal(top.rating.grade, 'SSS');
+  assert.equal(top.nextBand, null);
+  assert.equal(top.gap, null);
+  assert.equal(top.progress, null);
 });

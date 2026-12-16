@@ -187,3 +187,14 @@ export function calculateAchievementProgress(records, permanentUnlocked = []) {
     unlocked: unlocked.has(achievement.id) };
   });
 }
+
+export function recommendAchievements(progress) {
+  const definitionOrder = new Map(ACHIEVEMENTS.map((item, index) => [item.id, index]));
+  return progress.filter((item) => !item.unlocked && !item.hidden &&
+    item.id !== 'streak-10' && !item.currentIsLowerBound &&
+    typeof item.current === 'number' && item.current > 0 &&
+    typeof item.target === 'number' && item.target > 0 && item.current < item.target)
+    .sort((a, b) => b.current / b.target - a.current / a.target ||
+      definitionOrder.get(a.id) - definitionOrder.get(b.id))
+    .slice(0, 3);
+}
