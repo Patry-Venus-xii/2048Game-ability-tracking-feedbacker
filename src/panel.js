@@ -68,7 +68,7 @@ export function createPanel(storage, onRetry, onClear) {
           </section>
           <section class="overview-section" aria-labelledby="overview-heading">
             <h3 id="overview-heading">全量概览</h3>
-            <div class="metrics"></div>
+            <dl class="metrics"></dl>
             <p class="scope-note">统计仅包含正常结束的对局。请在单个游戏标签页中使用。</p>
           </section>
           <section class="distribution-section" aria-labelledby="distribution-heading">
@@ -337,19 +337,19 @@ export function createPanel(storage, onRetry, onClear) {
   function renderMetrics() {
     const definitions = [
       ['累计得分', integer.format(statistics.totalScore)],
+      ['全局平均分数', metric(statistics.average, decimal)],
       ['历史最高数字', metric(statistics.maxTile)],
-      ['中位数', metric(statistics.median, decimal)],
-      ['达到至少 2048', metric(statistics.rate2048, percent)],
-      ['达到至少 4096', metric(statistics.rate4096, percent)]
+      ['得分中位数', metric(statistics.median, decimal)],
+      ['≥ 2048 达成率', metric(statistics.rate2048, percent)],
+      ['≥ 4096 达成率', metric(statistics.rate4096, percent)]
     ];
     const list = find('.metrics');
     list.replaceChildren();
     for (const [label, value] of definitions) {
       const item = document.createElement('div');
-      item.className = 'metric';
-      const name = document.createElement('span');
+      const name = document.createElement('dt');
       name.textContent = label;
-      const number = document.createElement('strong');
+      const number = document.createElement('dd');
       number.textContent = value;
       item.append(name, number);
       list.append(item);

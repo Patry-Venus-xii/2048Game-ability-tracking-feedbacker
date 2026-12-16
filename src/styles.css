@@ -86,7 +86,32 @@ p { text-wrap: pretty; }
 section { padding: 24px; border: 1px solid var(--card-border); border-radius: 12px; background: var(--surface); }
 .message { margin: 0; padding: 12px 16px; border-radius: 8px; background: var(--success-surface); color: var(--success); font-size: 14px; line-height: 20px; }
 .message.error { background: var(--error-surface); color: var(--error); }
-.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.overview-section { container-type: inline-size; }
+.metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(5, minmax(0, 1fr));
+  margin: 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--border);
+}
+.metrics > div { min-width: 0; padding-inline: 12px; }
+.metrics > div:first-child { padding-left: 0; }
+.metrics > div:last-child { padding-right: 0; }
+.metrics > div:nth-child(5) { border-left: 1px solid var(--border); padding-left: 20px; }
+.metrics dt { font-size: 13px; line-height: 20px; color: var(--secondary); }
+.metrics dd {
+  margin: 4px 0 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 660px) {
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .metrics > div, .metrics > div:nth-child(5) { padding: 0; border: 0; }
+  .metrics dd { margin: 0; font-size: 18px; }
+}
 .metric { min-width: 0; padding: 16px; border: 1px solid var(--metric-border); border-radius: 8px; background: var(--metric-surface); }
 .metric span { display: block; color: var(--secondary); font-size: 12px; line-height: 16px; }
 .metric strong { display: block; margin-top: 8px; overflow-wrap: anywhere; font-size: 20px; line-height: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -139,7 +164,6 @@ td button { margin: 2px 4px 2px 0; padding: 4px 8px; }
   .panel-header { padding: 16px; }
   .content { padding: 16px 16px 32px; gap: 16px; }
   section { padding: 16px; }
-  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metric { padding: 12px; }
   .metric strong { font-size: 18px; line-height: 28px; }
   thead { display: none; }
