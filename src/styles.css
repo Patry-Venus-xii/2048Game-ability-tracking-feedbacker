@@ -233,6 +233,12 @@ td button { margin: 2px 4px 2px 0; padding: 4px 8px; }
 .achievement-state { display: block; width: fit-content; margin-bottom: 8px; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--soft); color: var(--secondary); font-size: 12px; line-height: 16px; font-weight: 600; }
 .achievement.unlocked .achievement-state { background: var(--success-surface); color: var(--achievement-accent); }
 .achievement-name { display: block; }
+.achievement p.achievement-secret { display: flex; align-items: center; gap: 9px; min-height: 32px; }
+.achievement-secret-mark { position: relative; display: inline-grid; flex: none; place-items: center; width: 32px; height: 32px; border: 1px solid #51235f; border-radius: 6px; background: #51235f; box-shadow: inset 0 0 0 2px #865592; color: #fff6fc; font-family: Georgia, 'Times New Roman', serif; font-size: 23px; font-style: italic; font-weight: 700; line-height: 1; }
+.achievement-secret-mark::before, .achievement-secret-mark::after { position: absolute; top: 6px; bottom: 6px; width: 1px; background: #b995c3; content: ''; }
+.achievement-secret-mark::before { left: 5px; }
+.achievement-secret-mark::after { right: 5px; }
+.achievement-secret-hint { color: #6b626d; font-size: 12px; line-height: 16px; }
 .achievement progress { display: block; width: 100%; max-width: 100%; height: 12px; margin: 12px 0 4px; accent-color: var(--achievement-accent); }
 .panel-header { position: sticky; top: 0; z-index: 5; align-items: center; gap: 16px; padding: 10px 32px; }
 .content { gap: 16px; padding-top: 16px; }

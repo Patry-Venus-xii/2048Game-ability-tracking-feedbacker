@@ -331,7 +331,12 @@ export function createPanel(storage, onRetry, onClear) {
         name.textContent = achievement.name;
         item.classList.toggle('unlocked', achievement.unlocked);
         item.append(state, name);
-        if (!achievement.hidden || achievement.unlocked) {
+        if (achievement.hidden && !achievement.unlocked) {
+          const secret = document.createElement('p'); secret.className = 'achievement-secret';
+          const mark = document.createElement('span'); mark.className = 'achievement-secret-mark'; mark.setAttribute('aria-hidden', 'true'); mark.textContent = '?';
+          const hint = document.createElement('span'); hint.className = 'achievement-secret-hint'; hint.textContent = '（解锁后揭晓）';
+          secret.append(mark, hint); item.append(secret);
+        } else {
           const description = document.createElement('p'); description.textContent = achievement.description; item.append(description);
         }
         if (typeof achievement.target === 'number' && typeof achievement.current === 'number') {
