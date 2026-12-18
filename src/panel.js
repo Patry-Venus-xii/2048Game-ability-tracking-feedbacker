@@ -1,7 +1,7 @@
 import styles from './styles.css';
 import { calculateStatistics, calculateRatingFeedback, RATING_BANDS } from './statistics.js';
 import { calculateAchievementProgress, recommendAchievements } from './achievements.js';
-import { renderDistributionChart, renderTrendChart } from './charts.js';
+import { renderDistributionChart, renderTrendChart, trendRange } from './charts.js';
 
 const PAGE_SIZE = 20;
 const integer = new Intl.NumberFormat('zh-CN');
@@ -53,40 +53,40 @@ export function createPanel(storage, onRetry, onClear) {
         </header>
         <div class="tabs" role="tablist" aria-label="面板页签" data-selected="records"><span class="tab-indicator" aria-hidden="true"></span><button id="records-tab" type="button" role="tab" aria-selected="true" aria-controls="records-panel" tabindex="0" data-tab="records">战绩</button><button id="achievements-tab" type="button" role="tab" aria-selected="false" aria-controls="achievements-panel" tabindex="-1" data-tab="achievements">成就</button></div>
         <div class="content"><div id="records-panel" class="records-view" role="tabpanel" aria-labelledby="records-tab"><p class="panel-status" role="status">等待新局</p>
-          <section class="rating-overview" data-rating-group="unrated" aria-labelledby="rating-heading"><h3 id="rating-heading">近期评级</h3><p class="rating-summary"><strong class="rating-grade">未评级</strong><span class="rating-summary-detail"></span></p><p class="rating-current-summary"></p><p class="rating-comparison"></p><div class="rating-progress-wrap" hidden><progress class="rating-progress"></progress><div class="rating-progress-limits"><span class="rating-min"></span><span class="rating-max"></span></div></div><div class="key-metrics" aria-label="关键战绩"></div><details><summary>查看评级标准</summary><p class="scope-note">横轴按档位顺序排列；下方显示所选档的实际分数区间。</p><div class="rating-scale"><div class="rating-scale-labels" aria-hidden="true"></div><input class="rating-range" type="range" min="0" step="1" aria-label="查看评级档位" aria-describedby="rating-selection"><output class="rating-selection" id="rating-selection"></output></div></details></section>
           <p class="message" role="status" hidden></p>
-          <section class="first-run" hidden><h3>从新局开始记录</h3><p>打开一局新游戏，完整游玩至正常结束，且不要使用撤销等技能。完成 10 局有效终局后形成近期评级。</p><p>成就和备份功能现在也可以使用。</p></section>
+          <section class="first-run" hidden><h3>开始你的能力追踪</h3><p>完成 10 局有效对局，即可获得首次评级。</p><div class="first-rating-progress"><div class="rating-dots" aria-hidden="true"></div><p class="rating-count"><span class="rating-count-visible" aria-hidden="true">0 / 10 局</span><span class="rating-count-sr">已完成 0 局，共需 10 局</span></p></div><p>从新游戏开始，完整游玩至正常结束。</p><p>使用撤销等技能的对局不会计入。</p></section>
+          <section class="summary-section" aria-labelledby="summary-heading"><div class="section-heading"><h3 id="summary-heading">统计摘要</h3><button class="history-jump" type="button">查看历史战绩</button></div><div class="key-metrics" aria-label="关键战绩"></div></section>
+          <section class="rating-overview" data-rating-group="unrated" aria-labelledby="rating-heading"><h3 id="rating-heading">近期评级</h3><p class="rating-summary"><strong class="rating-grade">未评级</strong><span class="rating-summary-detail"></span></p><div class="first-rating-progress rating-sample-progress" hidden><div class="rating-dots" aria-hidden="true"></div><p class="rating-count"><span class="rating-count-visible" aria-hidden="true">0 / 10 局</span><span class="rating-count-sr">已完成 0 局，共需 10 局</span></p></div><p class="rating-current-summary"></p><p class="rating-comparison"></p><div class="rating-progress-wrap" hidden><progress class="rating-progress"></progress><div class="rating-progress-limits"><span class="rating-min"></span><span class="rating-max"></span></div></div><details><summary>查看评级标准</summary><p class="scope-note">横轴按档位顺序排列；下方显示所选档的实际分数区间。</p><div class="rating-scale"><div class="rating-scale-labels" aria-hidden="true"></div><input class="rating-range" type="range" min="0" step="1" aria-label="查看评级档位" aria-describedby="rating-selection"><output class="rating-selection" id="rating-selection"></output></div></details></section>
           <section class="trend-section" aria-labelledby="trend-heading">
-            <div class="section-heading"><h3 id="trend-heading">成绩变化</h3>
+            <div class="section-heading"><h3 id="trend-heading">成绩变化</h3><p class="chart-note trend-scope"></p>
               <div class="segmented" aria-label="成绩变化范围">
                 <button type="button" data-range="recent" aria-pressed="true">最近 100 局</button>
                 <button type="button" data-range="all" aria-pressed="false">全部</button>
               </div>
             </div>
-            <p class="chart-note trend-scope">横轴为有效对局序号；参考线显示全局和近 100 局平均分。</p>
+            <p class="chart-note trend-axis">横轴：有效对局序号</p>
             <div class="trend-chart chart"></div><p class="point-detail" role="status"></p>
           </section>
           <section class="overview-section" aria-labelledby="overview-heading">
-            <h3 id="overview-heading">全量概览</h3>
+            <h3 id="overview-heading">总体表现</h3>
             <dl class="metrics"></dl>
             <p class="scope-note">统计仅包含正常结束的对局。请在单个游戏标签页中使用。</p>
           </section>
-          <section class="distribution-section" aria-labelledby="distribution-heading">
-            <h3 id="distribution-heading">每局最大数字</h3>
+          <details class="distribution-section distribution-details">
+            <summary id="distribution-heading">数字分布</summary>
             <p class="chart-note">每局只计入恰好达到的最大数字分组。</p>
             <div class="distribution-chart chart"></div>
-          </section>
+          </details>
           <section class="history-section" aria-labelledby="history-heading">
-            <h3 id="history-heading">历史战绩</h3>
+            <h3 id="history-heading" tabindex="-1">历史战绩</h3>
             <p class="empty-history" hidden>还没有战绩。完成一局后，这里会自动记录。</p>
             <div class="table-wrap"><table><thead><tr><th scope="col">结束时间</th><th scope="col">分数</th><th scope="col">最大数字</th></tr></thead><tbody></tbody></table></div>
             <div class="pagination"><button class="previous" type="button">上一页</button><span class="page-label"></span><button class="next" type="button">下一页</button></div>
           </section>
-          <section aria-labelledby="backup-heading">
-            <h3 id="backup-heading">备份与恢复</h3>
+          <details class="backup-details">
+            <summary id="backup-heading">备份与恢复</summary>
             <p class="scope-note">数据仅保存在当前浏览器的脚本存储中。清理脚本数据前请先导出备份。</p>
             <div class="backup-actions"><button class="export" type="button">导出 JSON 备份</button><label class="import-label">导入 JSON 备份<input class="import" type="file" accept=".json,application/json"></label></div>
-            <p class="backup-feedback" role="status" hidden></p>
             <div class="clear-data"><button class="clear-open" type="button" aria-expanded="false" aria-controls="clear-confirmation">清除数据</button>
               <div id="clear-confirmation" class="clear-confirmation" hidden>
                 <p>将清除全部战绩、成就和当前追踪数据，此操作不可撤销。需要保留有效战绩和成就时，请先导出备份。</p>
@@ -95,7 +95,8 @@ export function createPanel(storage, onRetry, onClear) {
                 <p class="clear-error" role="alert" hidden></p>
               </div>
             </div>
-          </section>
+          </details>
+          <p class="backup-feedback" role="status" hidden></p>
         </div><div id="achievements-panel" class="achievements-view" role="tabpanel" aria-labelledby="achievements-tab" hidden></div></div>
       </div>
     </div>`;
@@ -115,6 +116,7 @@ export function createPanel(storage, onRetry, onClear) {
   let toastEpoch = 0;
   let importEpoch = 0;
   let records = [];
+  let unlocks = [];
   let selectedTrendId = null;
   let hasRenderedOpen = false;
   let previousKeyMetrics = null;
@@ -193,6 +195,17 @@ export function createPanel(storage, onRetry, onClear) {
     find('.rating-selection').textContent = `所选 ${text}${band.grade === currentGrade ? '（当前评级）' : ''}`;
   }
 
+  function renderFirstRatingProgress(container, completed) {
+    const dots = container.querySelector('.rating-dots');
+    dots.replaceChildren(...Array.from({ length: 10 }, (_, index) => {
+      const dot = document.createElement('span');
+      dot.className = index < completed ? 'rating-dot filled' : 'rating-dot';
+      return dot;
+    }));
+    container.querySelector('.rating-count-visible').textContent = `${completed} / 10 局`;
+    container.querySelector('.rating-count-sr').textContent = `已完成 ${completed} 局，共需 10 局`;
+  }
+
   function renderRatingAndAchievements(savedRecordId = null) {
     const feedback = calculateRatingFeedback(records);
     const rating = feedback.rating;
@@ -211,17 +224,25 @@ export function createPanel(storage, onRetry, onClear) {
     }
     find('.rating-overview').dataset.ratingGroup = ratingGroup(rating.grade);
     find('.rating-grade').textContent = label;
-    find('.rating-summary-detail').textContent = rating.rated
-      ? `近 10 局均分 ${decimal.format(rating.average)}`
-      : `${rating.sampleCount} / 10 局`;
+    const ratingAverage = find('.rating-summary-detail');
+    ratingAverage.hidden = !rating.rated;
+    ratingAverage.textContent = rating.rated
+      ? `近 10 局均分 ${decimal.format(rating.average)}` : '';
+    const sampleProgress = find('.rating-sample-progress');
+    sampleProgress.hidden = rating.rated || statistics.count === 0;
+    if (!sampleProgress.hidden) renderFirstRatingProgress(sampleProgress, statistics.count);
     const currentBand = RATING_BANDS.find((band) => band.grade === rating.grade);
-    find('.rating-current-summary').textContent = currentBand
+    const currentSummary = find('.rating-current-summary');
+    currentSummary.hidden = !currentBand;
+    currentSummary.textContent = currentBand
       ? feedback.nextBand
         ? `近 10 局均分再提高 ${integer.format(feedback.gap)} 分可达 ${feedback.nextBand.grade}。`
         : '已达到最高档 SSS。'
-      : `再完成 ${feedback.remainingGames} 局有效终局后形成评级。`;
+      : '';
     const comparison = feedback.comparison;
-    find('.rating-comparison').textContent = comparison
+    const comparisonSummary = find('.rating-comparison');
+    comparisonSummary.hidden = !comparison;
+    comparisonSummary.textContent = comparison
       ? `较前 10 局${{ up: '上升', down: '下降', flat: '持平' }[comparison.direction]} ${decimal.format(comparison.difference)} 分`
       : '';
     const progressWrap = find('.rating-progress-wrap');
@@ -257,9 +278,13 @@ export function createPanel(storage, onRetry, onClear) {
 
   function renderAchievements() {
     const view = find('.achievements-view');
+    const active = shadow.activeElement;
+    const focusedInView = view.contains(active);
+    const focusedFilter = focusedInView ? active?.dataset?.filter : null;
+    const focusedCategory = focusedInView ? active?.dataset?.category : null;
     view.replaceChildren();
     const categories = { games: '对局积累', tile: '数字突破', score: '分数突破', special: '特殊成就' };
-    const achievements = calculateAchievementProgress(records, storage.getUnlocks());
+    const achievements = calculateAchievementProgress(records, unlocks);
     const count = document.createElement('h3');
     count.textContent = `成就 ${achievements.filter((item) => item.unlocked).length} / ${achievements.length}`;
     view.append(count);
@@ -352,6 +377,13 @@ export function createPanel(storage, onRetry, onClear) {
       }
       view.append(section);
     }
+    const focusTarget = focusedFilter
+      ? view.querySelector(`.achievement-filters [data-filter="${focusedFilter}"]`)
+      : focusedCategory
+        ? view.querySelector(`.achievement-categories [data-category="${focusedCategory}"]`)
+        : null;
+    if (focusTarget) focusTarget.focus();
+    else if (focusedInView) find('#achievements-tab').focus();
   }
 
   function renderMetrics() {
@@ -379,7 +411,7 @@ export function createPanel(storage, onRetry, onClear) {
   function renderKeyMetrics() {
     const values = [statistics.count, statistics.bestScore, statistics.average];
     const definitions = [
-      ['有效局数', values[0], integer],
+      ['有效对局', values[0], integer],
       ['历史最高分', values[1], integer],
       ['全局平均分', values[2], decimal]
     ];
@@ -433,50 +465,83 @@ export function createPanel(storage, onRetry, onClear) {
     find('.next').disabled = page + 1 >= totalPages;
   }
 
+  function focusRecordsTabIfHidden(previousFocus) {
+    if (previousFocus && (previousFocus.disabled || previousFocus.isConnected === false ||
+      previousFocus.closest?.('[hidden]'))) {
+      find('#records-tab').focus();
+    }
+  }
+
   function render(savedRecordId = null) {
     if (!opened) return;
+    const previousFocus = shadow.activeElement;
+    const failed = historyReadFailed;
     const empty = statistics.count === 0 && !historyReadFailed;
     find('.first-run').hidden = !empty;
-    find('.trend-section').hidden = empty;
-    find('.distribution-section').hidden = empty;
-    find('.history-section').hidden = empty;
+    if (empty) renderFirstRatingProgress(find('.first-run .first-rating-progress'), 0);
+    for (const selector of ['.summary-section', '.rating-overview', '.trend-section',
+      '.overview-section', '.distribution-section', '.history-section']) {
+      find(selector).hidden = failed || empty;
+    }
+    if (failed || empty) {
+      page = 0;
+      showAll = false;
+      selectedRatingIndex = null;
+      findAll('[data-range]').forEach((button) => button.setAttribute('aria-pressed',
+        String(button.dataset.range === 'recent')));
+      selectedTrendId = null;
+      find('.point-detail').textContent = '';
+      find('.trend-chart').replaceChildren();
+      find('.distribution-chart').replaceChildren();
+      previousKeyMetrics = null;
+      focusRecordsTabIfHidden(previousFocus);
+      hasRenderedOpen = true;
+      return;
+    }
+    const range = trendRange(statistics, showAll);
+    showAll = range.showAll;
     find('.segmented').hidden = statistics.count <= 100;
-    find('.trend-scope').textContent = `当前展示 ${showAll ? statistics.count : Math.min(statistics.count, 100)} 局有效终局；评级看近 10 局，图表最多看近 100 局；参考线分别为全局均分和近 100 局均分。`;
+    findAll('[data-range]').forEach((button) => button.setAttribute('aria-pressed',
+      String((button.dataset.range === 'all') === showAll)));
+    find('.trend-scope').textContent = range.scope;
     renderKeyMetrics();
     renderMetrics();
-    if (empty) { hasRenderedOpen = true; return; }
-    const points = showAll ? statistics.trend : statistics.trend.slice(-100);
+    renderHistory(savedRecordId);
+    if (find('.records-view').hidden) { hasRenderedOpen = true; return; }
     const chartHadFocus = shadow.activeElement === find('.trend-chart svg');
-    find('.point-detail').textContent = '';
-    selectedTrendId = renderTrendChart(find('.trend-chart'), points, statistics, (point) => {
+    selectedTrendId = renderTrendChart(find('.trend-chart'), range.points, statistics, (point) => {
       selectedTrendId = point.id;
       find('.point-detail').textContent = `第 ${point.index} 局 · ${dateTime(point.endedAt)} · ${integer.format(point.score)} 分 · 最大数字 ${integer.format(point.maxTile)}`;
     }, { selectedId: selectedTrendId, restoreFocus: chartHadFocus, highlightId: savedRecordId });
-    renderDistributionChart(find('.distribution-chart'), statistics.distribution);
-    renderHistory(savedRecordId);
+    if (find('.distribution-details').open) renderDistributionChart(find('.distribution-chart'), statistics.distribution);
+    if (!chartHadFocus) focusRecordsTabIfHidden(previousFocus);
     hasRenderedOpen = true;
   }
 
   function refresh({ savedRecordId = null } = {}) {
     try {
-      records = storage.listRecords().filter((record) => record.qualified === true);
+      const nextRecords = storage.listRecords().filter((record) => record.qualified === true);
+      const nextUnlocks = storage.getUnlocks();
+      const nextStatistics = calculateStatistics(nextRecords);
+      records = nextRecords;
+      unlocks = nextUnlocks;
+      statistics = nextStatistics;
       historyReadFailed = false;
-      find('.rating-overview').hidden = false;
-      find('.overview-section').hidden = false;
-      statistics = calculateStatistics(records);
       renderRatingAndAchievements(savedRecordId);
-      render(savedRecordId);
       announce('');
+      render(savedRecordId);
     } catch {
       historyReadFailed = true;
-      find('.rating-overview').hidden = true;
-      find('.overview-section').hidden = true;
-      find('.first-run').hidden = true;
-      find('.trend-section').hidden = true;
-      find('.distribution-section').hidden = true;
-      find('.history-section').hidden = true;
-      find('.achievements-view').textContent = '暂时无法读取历史战绩和成就。请检查脚本存储权限，然后刷新页面重试。';
-      announce('暂时无法读取历史战绩。请检查脚本存储权限，然后重新打开面板或刷新页面重试。', true);
+      statistics = calculateStatistics([]);
+      records = [];
+      unlocks = [];
+      const badge = find('.rating-badge');
+      badge.textContent = '读取失败';
+      badge.dataset.grade = '';
+      badge.dataset.ratingGroup = 'unrated';
+      find('.achievements-view').textContent = '暂时无法读取战绩或成就。请检查脚本存储权限，然后刷新页面重试。';
+      announce('暂时无法读取战绩或成就。请检查脚本存储权限，然后重新打开面板或刷新页面重试。', true);
+      render();
     }
   }
 
@@ -516,6 +581,7 @@ export function createPanel(storage, onRetry, onClear) {
     shadow.addEventListener('keydown', isolateKeyboard);
     shadow.addEventListener('keyup', isolateKeyboard);
     refresh();
+    if (find('.records-view').hidden) activateTab(find('#records-tab'));
     find('.sheet').focus();
   }
 
@@ -559,13 +625,35 @@ export function createPanel(storage, onRetry, onClear) {
   entryButton.addEventListener('click', open);
   find('.close-button').addEventListener('click', close);
   find('.backdrop').addEventListener('click', close);
+  find('.history-jump').addEventListener('click', () => {
+    const sheet = find('.sheet');
+    const heading = find('#history-heading');
+    const stickyHeight = find('.panel-header').getBoundingClientRect().height +
+      find('.tabs').getBoundingClientRect().height + 12;
+    sheet.scrollTop += heading.getBoundingClientRect().top - sheet.getBoundingClientRect().top - stickyHeight;
+    heading.focus({ preventScroll: true });
+  });
   find('.previous').addEventListener('click', () => { page--; renderHistory(); });
   find('.next').addEventListener('click', () => { page++; renderHistory(); });
   findAll('[data-range]').forEach((button) => button.addEventListener('click', () => {
     showAll = button.dataset.range === 'all';
-    findAll('[data-range]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
     render();
   }));
+  find('.distribution-details').addEventListener('toggle', () => {
+    if (find('.distribution-details').open && opened && !find('.records-view').hidden &&
+      !historyReadFailed && statistics.count) {
+      renderDistributionChart(find('.distribution-chart'), statistics.distribution);
+    }
+  });
+  find('.backup-details').addEventListener('toggle', () => {
+    const details = find('.backup-details');
+    if (details.open) return;
+    const active = shadow.activeElement;
+    if (active && details.contains(active) && active !== details.querySelector('summary')) {
+      details.querySelector('summary').focus();
+    }
+    hideClearConfirmation(false);
+  });
   find('.rating-range').addEventListener('input', (event) => {
     selectedRatingIndex = Number(event.currentTarget.value);
     updateRatingSelection(find('.rating-badge').dataset.grade);
@@ -598,7 +686,7 @@ export function createPanel(storage, onRetry, onClear) {
       page = 0;
       refresh();
       hideClearConfirmation();
-      announce('');
+      if (!historyReadFailed) announce('');
       backupFeedback('');
       queueToast('清除完成', '所有数据已清除。');
     } catch {
@@ -636,6 +724,10 @@ export function createPanel(storage, onRetry, onClear) {
       if (epoch !== importEpoch) return;
       const report = storage.importBackup(text);
       refresh();
+      if (historyReadFailed) {
+        backupFeedback('导入后暂时无法读取战绩或成就。请检查脚本存储权限，然后重新打开面板或刷新页面重试。', true);
+        return;
+      }
       const summary = `新增 ${report.added} 条，跳过 ${report.skipped} 条，冲突 ${report.conflicts} 条。`;
       backupFeedback(report.incomplete
         ? `导入部分完成：${summary}请检查备份文件与脚本存储状态，然后重新选择文件。`
@@ -649,13 +741,13 @@ export function createPanel(storage, onRetry, onClear) {
 
   function setStatus({ status, record = null }) {
     const short = {
-      waiting: '等待新局', tracking: '记录中', saved: '已保存', invalidated: '本局已失格',
+      waiting: '等待新局', tracking: '正在追踪', saved: '已保存', invalidated: '本局已失格',
       'read-error': '读取失败', 'startup-error': '读取失败', 'save-error': '保存失败', 'clear-error': '清除未完成'
     }[status] ?? '等待新局';
     find('.entry-status').textContent = short;
     const full = {
-      waiting: '等待新局。请从新局开始，在单个游戏标签页中完整追踪，且不要使用撤销等技能。',
-      tracking: '正在记录当前对局。正常结束且未使用撤销等技能后可计入战绩。',
+      waiting: '等待新局。仅支持在同一个游戏标签页追踪。',
+      tracking: '正在追踪本局。正常结束且未使用撤销等技能后可计入战绩。',
       saved: '本局已保存并计入战绩。',
       invalidated: '本局已失去战绩资格。请从新局开始完整追踪，且不要使用撤销等技能。',
       'read-error': '暂时无法读取游戏状态，本局尚未记录。',

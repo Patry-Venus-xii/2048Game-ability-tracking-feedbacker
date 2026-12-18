@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderDistributionChart, renderTrendChart } from '../src/charts.js';
+import { renderDistributionChart, renderTrendChart, trendRange } from '../src/charts.js';
 import { calculateStatistics } from '../src/statistics.js';
 
 class Element {
@@ -173,10 +173,55 @@ test('changing visible range keeps both full-history reference values', () => {
   assert.equal(descendants(recent, 'circle').length, 100);
 });
 
+test('range copy and point selection follow 100, 101, all, 100, 101 records', () => {
+  const makeStatistics = (count, firstScore = 2424) => calculateStatistics(Array.from({ length: count }, (_, index) => ({
+    id: String(index + 1), score: index === 0 ? firstScore : 1212, maxTile: 2, qualified: true,
+    endedAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString()
+  })));
+  const hundred = trendRange(makeStatistics(100), false);
+  assert.equal(hundred.scope, '全部 100 局');
+  assert.deepEqual([hundred.points[0].index, hundred.points.at(-1).index], [1, 100]);
+  const statistics = makeStatistics(101);
+  const recent = trendRange(statistics, hundred.showAll);
+  assert.equal(recent.scope, '最近 100 局，共 101 局');
+  assert.equal(recent.points.length, 100);
+  assert.deepEqual([recent.points[0].index, recent.points.at(-1).index], [2, 101]);
+  assert.equal(statistics.average, 1224);
+  assert.equal(statistics.recent100Average, 1212);
+  const references = draw(recent.points, statistics).container;
+  assert.equal(byClass(references, 'global-average-line').length, 1);
+  assert.equal(byClass(references, 'recent-average-line').length, 1);
+  const all = trendRange(statistics, true);
+  assert.equal(all.scope, '全部 101 局');
+  assert.deepEqual([all.points[0].index, all.points.at(-1).index], [1, 101]);
+  assert.equal(trendRange(makeStatistics(100), all.showAll).showAll, false);
+  assert.equal(trendRange(statistics, false).scope, '最近 100 局，共 101 局');
+  const equalStatistics = makeStatistics(101, 1212);
+  assert.equal(equalStatistics.average, 1212);
+  assert.equal(byClass(draw(trendRange(equalStatistics, false).points, equalStatistics).container,
+    'shared-average-line').length, 1);
+});
+
+test('101 game selection falls back outside range and persists when visible', () => {
+  const statistics = calculateStatistics(Array.from({ length: 101 }, (_, index) => ({
+    id: String(index + 1), score: index + 1, maxTile: 2, qualified: true,
+    endedAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString()
+  })));
+  const all = draw(trendRange(statistics, true).points, statistics, { selectedId: '1' });
+  assert.equal(all.selectedId, '1');
+  const recent = draw(trendRange(statistics, false).points, statistics, { selectedId: all.selectedId });
+  assert.equal(recent.selectedId, '101');
+  assert.equal(recent.selected.at(-1), 101);
+  const selected = draw(trendRange(statistics, false).points, statistics, { selectedId: '50' });
+  assert.equal(draw(trendRange(statistics, true).points, statistics,
+    { selectedId: selected.selectedId }).selectedId, '50');
+});
+
 test('pointer and keyboard selection expose the same point details', () => {
   const { container, selected } = draw([point(1, 100), point(2, 200), point(3, 300)],
     { average: 200, recent100Average: 200 });
   const chart = descendants(container, 'svg')[0];
+  assert.match(chart.getAttribute('aria-label'), /有效对局序号/);
   chart.listeners.get('pointerdown')({ clientX: 370 });
   assert.equal(selected.at(-1), 2);
   assert.match(chart.getAttribute('aria-label'), /当前第 2 局，200\.0 分/);

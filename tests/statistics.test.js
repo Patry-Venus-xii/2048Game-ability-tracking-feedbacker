@@ -85,6 +85,19 @@ test('rating waits for 10 eligible records, then uses the latest 10 by time and 
   assert.equal(calculateRating([...ten, { ...older, qualified: false }]).sampleCount, 10);
 });
 
+test('first-rating sample count follows eligible records across the 0, 1, 9, 10 boundary', () => {
+  const records = sequentialRecords(10);
+  const ineligible = { ...record('invalid', 999999, 16384), qualified: false };
+  for (const count of [0, 1, 9, 10, 9, 0]) {
+    const current = [...records.slice(0, count), ineligible];
+    assert.equal(calculateStatistics(current).count, count);
+    const feedback = calculateRatingFeedback(current);
+    assert.equal(feedback.rating.sampleCount, count);
+    assert.equal(feedback.rating.rated, count >= 10);
+    assert.equal(feedback.remainingGames, Math.max(0, 10 - count));
+  }
+});
+
 test('all 12 rating bands use unrounded left-inclusive thresholds', () => {
   assert.deepEqual(RATING_BANDS, [
     { grade: 'C-', min: 0, max: 6000 },

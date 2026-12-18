@@ -40,6 +40,17 @@ function appendLegend(chart, x, y, lineClass, labelClass, label) {
   chart.append(key, text);
 }
 
+export function trendRange(statistics, requestedShowAll) {
+  const showAll = statistics.trend.length > 100 && requestedShowAll;
+  const points = showAll ? statistics.trend : statistics.trend.slice(-100);
+  const scope = statistics.trend.length <= 100
+    ? `全部 ${points.length} 局`
+    : showAll
+      ? `全部 ${points.length} 局`
+      : `最近 ${points.length} 局，共 ${statistics.trend.length} 局`;
+  return { showAll, points, scope };
+}
+
 export function renderTrendChart(container, points, { average, recent100Average }, onSelect,
   { selectedId = null, restoreFocus = false, highlightId = null } = {}) {
   container.replaceChildren();
@@ -65,7 +76,7 @@ export function renderTrendChart(container, points, { average, recent100Average 
     coordinate(point.index, firstIndex, lastIndex, left, width - right);
   const y = (value) => coordinate(value, min, max, height - bottom, top);
   const chart = svgElement('svg', { viewBox: `0 0 ${width} ${height}`, role: 'group',
-    'aria-label': '成绩变化图。使用左右方向键查看对局。', tabindex: 0 });
+    'aria-label': '成绩变化图，横轴为有效对局序号。使用左右方向键查看对局。', tabindex: 0 });
 
   for (let value = min; value <= max + step / 2; value += step) {
     const line = svgElement('line', { x1: left, y1: y(value), x2: width - right, y2: y(value), class: 'grid-line' });
@@ -119,7 +130,7 @@ export function renderTrendChart(container, points, { average, recent100Average 
   function select(index) {
     selected = index;
     dots.forEach((dot, position) => dot.setAttribute('r', position === index ? '6' : '3'));
-    chart.setAttribute('aria-label', `成绩变化图，当前第 ${points[index].index} 局，${decimal.format(points[index].score)} 分。使用左右方向键切换对局。`);
+    chart.setAttribute('aria-label', `成绩变化图，横轴为有效对局序号，当前第 ${points[index].index} 局，${decimal.format(points[index].score)} 分。使用左右方向键切换对局。`);
     onSelect(points[index]);
   }
   chart.addEventListener('pointerdown', (event) => {
