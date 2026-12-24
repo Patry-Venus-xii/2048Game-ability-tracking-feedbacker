@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         2048 游戏能力追踪反馈器
 // @namespace    https://play2048.co/
-// @version      2.10.1
+// @version      2.11.0
 // @description  记录合格 2048 对局，展示统计、评级与成就
 // @match        https://play2048.co/
 // @match        https://play2048.co/classic
@@ -280,6 +280,8 @@
     const ordered = records.filter((record) => record.qualified === true).sort(byEndTime);
     const count = ordered.length;
     const totalScore = ordered.reduce((sum, record) => sum + record.score, 0);
+    const recent10Records = ordered.slice(-10);
+    const recent10Score = recent10Records.reduce((sum, record) => sum + record.score, 0);
     const recentRecords = ordered.slice(-100);
     const recentScore = recentRecords.reduce((sum, record) => sum + record.score, 0);
     const scores = ordered.map((record) => record.score).sort((a, b) => a - b);
@@ -303,6 +305,7 @@
       bestScore,
       maxTile,
       average: count ? totalScore / count : null,
+      recent10Average: count ? recent10Score / recent10Records.length : null,
       recent100Average: count ? recentScore / recentRecords.length : null,
       median,
       rate2048: count ? ordered.filter((record) => record.maxTile >= 2048).length / count : null,
@@ -397,8 +400,8 @@
     ["first-full-dead", "天妒", "初次满盘，便已无路可走。", "special", null, true],
     ["one-two", "圆寂", "终局之时，盘上至多留下一枚 2。", "special", null, true],
     ["eight-128", "满天星", "终局之时，至少八枚数字达到 128。", "special", null, true],
-    ["center-small", "画地为牢", "终局之时，中央四子皆不大于外围任意一子。", "special", null, true],
-    ["double-2048", "双子星", "一步之间，同时合成至少两枚 2048。", "special", null, true],
+    ["center-small", "画地为牢", "终局时，同一种不小于 8 的数字在每行、每列都至少出现一次。", "special", null, true],
+    ["double-2048", "双子星", "一次操作中，至少合成两枚相同且不小于 128 的数字。", "special", null, true],
     ["straight-four", "穿云箭", "一局之中，四枚至少为 16 的相同数字，连成一行或一列。", "special", null, true]
   ];
   var ACHIEVEMENTS = Object.freeze([
@@ -506,7 +509,9 @@
     if (!state.hasMerged2048 && !merged2048 && next.merged1024 >= 3) achieved.push("three-1024");
     if (!state.hasMerged2048 && merged2048 && step.score <= 20048) achieved.push("under-20000");
     if (next.escapes >= 9) achieved.push("nine-escapes");
-    if (mergeProducts.filter((tile) => tile === 2048).length >= 2) achieved.push("double-2048");
+    if (mergeProducts.some((tile, index) => tile >= 128 && mergeProducts.indexOf(tile) < index)) {
+      achieved.push("double-2048");
+    }
     if (hasStraightFour(step.afterBoard)) achieved.push("straight-four");
     const unlocked = achieved.filter((id) => !state.unlocked.includes(id));
     next.unlocked = [...state.unlocked, ...unlocked];
@@ -524,10 +529,11 @@
     const cells = board.flat();
     if (cells.filter((tile) => tile === 2).length <= 1) result.push("one-two");
     if (cells.filter((tile) => tile >= 128).length >= 8) result.push("eight-128");
-    if (isFull(board)) {
-      const center = [board[1][1], board[1][2], board[2][1], board[2][2]];
-      const outer = cells.filter((_, index) => ![5, 6, 9, 10].includes(index));
-      if (Math.max(...center) <= Math.min(...outer)) result.push("center-small");
+    for (const tile of new Set(cells)) {
+      if (tile >= 8 && board.every((row) => row.includes(tile)) && board[0].every((_, column) => board.some((row) => row[column] === tile))) {
+        result.push("center-small");
+        break;
+      }
     }
     return result;
   }
@@ -1830,11 +1836,11 @@ td button { margin: 2px 4px 2px 0; padding: 4px 8px; }
       }
     }
     function renderKeyMetrics() {
-      const values = [statistics.count, statistics.bestScore, statistics.average];
+      const values = [statistics.count, statistics.bestScore, statistics.recent10Average];
       const definitions = [
         ["有效对局", values[0], integer2],
         ["历史最高分", values[1], integer2],
-        ["全局平均分", values[2], decimal2]
+        ["近 10 局平均分", values[2], decimal2]
       ];
       keyMetricFrames.forEach(cancelAnimationFrame);
       keyMetricFrames = [];

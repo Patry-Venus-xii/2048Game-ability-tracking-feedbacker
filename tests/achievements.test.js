@@ -143,13 +143,22 @@ test('游龙 requires the first 2048 merge at no more than 20048 post-operation 
   }).unlocked.includes('under-20000'), false);
 });
 
-test('双子星 counts 2048 products of one operation', () => {
-  assert.equal(step(createGameAchievementState(), 'a', {
-    mergeProducts: [2048, 2048], score: 20000
-  }).unlocked.includes('double-2048'), true);
-  let one = step(createGameAchievementState(), 'a', { mergeProducts: [2048], score: 30000 });
-  one = step(one.state, 'b', { mergeProducts: [2048], score: 40000 });
+test('双子星 requires two equal merge products of at least 128 in one operation', () => {
+  for (const products of [[64, 64], [128, 256], [2048]]) {
+    assert.equal(step(createGameAchievementState(), 'a', { mergeProducts: products })
+      .unlocked.includes('double-2048'), false);
+  }
+  for (const products of [[128, 128], [256, 64, 256], [2048, 2048]]) {
+    assert.equal(step(createGameAchievementState(), 'a', { mergeProducts: products })
+      .unlocked.includes('double-2048'), true);
+  }
+  let one = step(createGameAchievementState(), 'a', { mergeProducts: [128] });
+  one = step(one.state, 'b', { mergeProducts: [128] });
   assert.equal(one.state.unlocked.includes('double-2048'), false);
+  const unlocked = step(one.state, 'c', { mergeProducts: [128, 128] });
+  assert.deepEqual(unlocked.unlocked, ['double-2048']);
+  assert.deepEqual(step(unlocked.state, 'c', { mergeProducts: [128, 128] }).unlocked, []);
+  assert.equal(status([], 'double-2048', ['double-2048']).unlocked, true);
 });
 
 test('九尾 counts an escape only when the spawned after-board has an empty cell, once per operation', () => {
@@ -194,6 +203,13 @@ test('changed achievement descriptions state the v2.1 thresholds', () => {
   assert.equal(status([], 'under-20000', ['under-20000']).unlocked, true);
 });
 
+test('v2.11 achievement descriptions state the equal-product and row-column rules', () => {
+  assert.equal(ACHIEVEMENTS.find((item) => item.id === 'double-2048').description,
+    '一次操作中，至少合成两枚相同且不小于 128 的数字。');
+  assert.equal(ACHIEVEMENTS.find((item) => item.id === 'center-small').description,
+    '终局时，同一种不小于 8 的数字在每行、每列都至少出现一次。');
+});
+
 test('five terminal special achievements require their exact board evidence', () => {
   assert.equal(evaluateTerminalAchievements(record(0, { maxTile: 128 })).includes('under-256'), true);
   assert.equal(evaluateTerminalAchievements(record(0, { maxTile: 256 })).includes('under-256'), false);
@@ -223,16 +239,32 @@ test('five terminal special achievements require their exact board evidence', ()
   assert.equal(evaluateTerminalAchievements(record(0, { maxTile: 128,
     evidence: { terminalBoard: eight }
   })).includes('eight-128'), false);
-  const center = fullWithMoves.map((row) => [...row]);
-  for (const [row, column] of [[1, 1], [1, 2], [2, 1], [2, 2]]) center[row][column] = 2;
-  assert.equal(evaluateTerminalAchievements(record(0, { maxTile: 4,
-    evidence: { terminalBoard: center }
-  })).includes('center-small'), true);
-  center[0][0] = 2;
-  center[1][1] = 4;
-  assert.equal(evaluateTerminalAchievements(record(0, { maxTile: 4,
-    evidence: { terminalBoard: center }
-  })).includes('center-small'), false);
+});
+
+test('画地为牢 requires one eligible tile value in every final row and column', () => {
+  const diagonal = [
+    [8, 2, 4, 16], [2, 8, 16, 4], [4, 16, 8, 2], [16, 4, 2, 8]
+  ];
+  const hasAchievement = (board, qualified = true) =>
+    evaluateTerminalAchievements(record(0, { maxTile: 16, qualified,
+      evidence: { terminalBoard: board } })).includes('center-small');
+  assert.equal(hasAchievement(diagonal), true);
+  assert.equal(hasAchievement(diagonal, false), false);
+  assert.equal(status([record(0, { maxTile: 16, evidence: { terminalBoard: diagonal } })],
+    'center-small').unlocked, true);
+  const oneColumn = diagonal.map((row) => [...row]);
+  for (let row = 0; row < 4; row += 1) {
+    oneColumn[row][0] = 8;
+    if (row !== 0) oneColumn[row][row] = 4;
+  }
+  assert.equal(hasAchievement(oneColumn), false);
+  const differentValues = empty.map((row, index) => {
+    const line = [...row];
+    line[index] = 8 * 2 ** index;
+    return line;
+  });
+  assert.equal(hasAchievement(differentValues), false);
+  assert.equal(hasAchievement(fullWithMoves), false);
 });
 
 test('first full board determines 天妒 and later dead full board cannot replace it', () => {

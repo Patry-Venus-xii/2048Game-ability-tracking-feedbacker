@@ -33,7 +33,7 @@ test('empty results have no invented averages or rates', () => {
   const result = calculateStatistics([]);
   assert.equal(result.count, 0);
   assert.equal(result.totalScore, 0);
-  for (const key of ['average', 'recent100Average', 'median', 'bestScore', 'maxTile', 'rate2048', 'rate4096']) {
+  for (const key of ['average', 'recent10Average', 'recent100Average', 'median', 'bestScore', 'maxTile', 'rate2048', 'rate4096']) {
     assert.equal(result[key], null);
   }
   assert.deepEqual(result.trend, []);
@@ -49,16 +49,18 @@ function sequentialRecords(count) {
   }));
 }
 
-test('recent average uses up to 100 latest games and trend has no moving average', () => {
-  for (const count of [1, 99, 100, 101]) {
+test('recent averages use the latest 10 and 100 eligible games', () => {
+  for (const count of [1, 9, 10, 11, 99, 100, 101]) {
     const result = calculateStatistics(sequentialRecords(count).reverse());
     assert.equal(result.average, (count + 1) / 2);
+    assert.equal(result.recent10Average, count <= 10 ? result.average : count - 4.5);
     assert.equal(result.recent100Average, count <= 100 ? result.average : 51.5);
     assert.equal(result.trend.length, count);
     assert.ok(result.trend.every((point) => !Object.hasOwn(point, 'movingAverage')));
   }
   const result = calculateStatistics(sequentialRecords(101));
   assert.equal(result.average, 51);
+  assert.equal(result.recent10Average, 96.5);
   assert.equal(result.recent100Average, 51.5);
   assert.equal(result.trend.slice(-100)[0].index, 2);
 });

@@ -24,8 +24,8 @@ const specialAchievements = [
   ['first-full-dead', '天妒', '初次满盘，便已无路可走。', 'special', null, true],
   ['one-two', '圆寂', '终局之时，盘上至多留下一枚 2。', 'special', null, true],
   ['eight-128', '满天星', '终局之时，至少八枚数字达到 128。', 'special', null, true],
-  ['center-small', '画地为牢', '终局之时，中央四子皆不大于外围任意一子。', 'special', null, true],
-  ['double-2048', '双子星', '一步之间，同时合成至少两枚 2048。', 'special', null, true],
+  ['center-small', '画地为牢', '终局时，同一种不小于 8 的数字在每行、每列都至少出现一次。', 'special', null, true],
+  ['double-2048', '双子星', '一次操作中，至少合成两枚相同且不小于 128 的数字。', 'special', null, true],
   ['straight-four', '穿云箭', '一局之中，四枚至少为 16 的相同数字，连成一行或一列。', 'special', null, true]
 ];
 
@@ -122,7 +122,9 @@ export function advanceGameAchievements(previous, step) {
   if (!state.hasMerged2048 && !merged2048 && next.merged1024 >= 3) achieved.push('three-1024');
   if (!state.hasMerged2048 && merged2048 && step.score <= 20048) achieved.push('under-20000');
   if (next.escapes >= 9) achieved.push('nine-escapes');
-  if (mergeProducts.filter((tile) => tile === 2048).length >= 2) achieved.push('double-2048');
+  if (mergeProducts.some((tile, index) => tile >= 128 && mergeProducts.indexOf(tile) < index)) {
+    achieved.push('double-2048');
+  }
   if (hasStraightFour(step.afterBoard)) achieved.push('straight-four');
   const unlocked = achieved.filter((id) => !state.unlocked.includes(id));
   next.unlocked = [...state.unlocked, ...unlocked];
@@ -141,10 +143,12 @@ export function evaluateTerminalAchievements(record) {
   const cells = board.flat();
   if (cells.filter((tile) => tile === 2).length <= 1) result.push('one-two');
   if (cells.filter((tile) => tile >= 128).length >= 8) result.push('eight-128');
-  if (isFull(board)) {
-    const center = [board[1][1], board[1][2], board[2][1], board[2][2]];
-    const outer = cells.filter((_, index) => ![5, 6, 9, 10].includes(index));
-    if (Math.max(...center) <= Math.min(...outer)) result.push('center-small');
+  for (const tile of new Set(cells)) {
+    if (tile >= 8 && board.every((row) => row.includes(tile)) &&
+      board[0].every((_, column) => board.some((row) => row[column] === tile))) {
+      result.push('center-small');
+      break;
+    }
   }
   return result;
 }

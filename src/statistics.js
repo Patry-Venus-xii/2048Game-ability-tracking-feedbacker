@@ -8,6 +8,8 @@ export function calculateStatistics(records) {
   const ordered = records.filter((record) => record.qualified === true).sort(byEndTime);
   const count = ordered.length;
   const totalScore = ordered.reduce((sum, record) => sum + record.score, 0);
+  const recent10Records = ordered.slice(-10);
+  const recent10Score = recent10Records.reduce((sum, record) => sum + record.score, 0);
   const recentRecords = ordered.slice(-100);
   const recentScore = recentRecords.reduce((sum, record) => sum + record.score, 0);
   const scores = ordered.map((record) => record.score).sort((a, b) => a - b);
@@ -38,6 +40,7 @@ export function calculateStatistics(records) {
     bestScore,
     maxTile,
     average: count ? totalScore / count : null,
+    recent10Average: count ? recent10Score / recent10Records.length : null,
     recent100Average: count ? recentScore / recentRecords.length : null,
     median,
     rate2048: count ? ordered.filter((record) => record.maxTile >= 2048).length / count : null,

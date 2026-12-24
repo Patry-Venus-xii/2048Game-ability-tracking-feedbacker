@@ -409,11 +409,11 @@ export function createPanel(storage, onRetry, onClear) {
   }
 
   function renderKeyMetrics() {
-    const values = [statistics.count, statistics.bestScore, statistics.average];
+    const values = [statistics.count, statistics.bestScore, statistics.recent10Average];
     const definitions = [
       ['有效对局', values[0], integer],
       ['历史最高分', values[1], integer],
-      ['全局平均分', values[2], decimal]
+      ['近 10 局平均分', values[2], decimal]
     ];
     keyMetricFrames.forEach(cancelAnimationFrame);
     keyMetricFrames = [];
